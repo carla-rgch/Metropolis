@@ -7,6 +7,7 @@
   <meta name="description" content="Récit illustré au défilement : de la machine souterraine à l'affiche de Metropolis par Heinz Schulz-Neudamm.">
   <meta name="theme-color" content="#121010">
   <link rel="preload" href="assets/metropolis-poster-original.jpg" as="image">
+  <link rel="preload" href="assets/fonts/quicksand-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
   <script>document.documentElement.classList.add('js');</script>
 </head>
@@ -37,6 +38,11 @@
         </svg>
 
         <div class="grain" aria-hidden="true"></div>
+        <video class="film-grain" id="film-grain" muted loop playsinline autoplay
+               preload="auto" aria-hidden="true" tabindex="-1" disablepictureinpicture>
+          <source src="assets/old-film-grain.mp4" type="video/mp4">
+          <source src="assets/old-film-grain.webm" type="video/webm">
+        </video>
         <div class="vignette" aria-hidden="true"></div>
 
         <!-- Notices de médiation : une seule visible à la fois -->

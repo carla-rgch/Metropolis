@@ -1,8 +1,12 @@
 // Calque « engrenage » : fabrique de roues dentées et calcul d'engrènement.
 import { el, r1, TAU } from '../svg.js';
 
-/** Pas des dents commun à tous les engrenages qui s'engrènent (unités monde). */
-export const PITCH = 38.4;
+/**
+ * Pas des dents commun à tous les engrenages qui s'engrènent (unités monde).
+ * Il est calé sur le rouage dessiné (assets/rouage.webp) : 16 dents pour un
+ * rayon primitif de 220, soit 2π·220/16.
+ */
+export const PITCH = (Math.PI * 2 * 220) / 16;
 
 /** Contour denté centré en 0,0 ; une dent est centrée sur l'angle 0. */
 function toothOutline(n, rOut, rRoot) {
@@ -11,7 +15,7 @@ function toothOutline(n, rOut, rRoot) {
   for (let k = 0; k < n; k++) {
     const a = k * p;
     const pts = [
-      [a - 0.27 * p, rRoot], [a - 0.15 * p, rOut], [a + 0.15 * p, rOut], [a + 0.27 * p, rRoot],
+      [a - 0.29 * p, rRoot], [a - 0.19 * p, rOut], [a + 0.19 * p, rOut], [a + 0.29 * p, rRoot],
     ];
     for (const [ang, rad] of pts) {
       d += (d ? 'L' : 'M') + r1(Math.cos(ang) * rad) + ' ' + r1(Math.sin(ang) * rad);
@@ -44,7 +48,7 @@ function spokeWindows(m, rin, rout, spokeW) {
  * @returns {{g, rot, set(angleRad)}}
  */
 export function makeGear(parent, o) {
-  const depth = PITCH * 0.52;
+  const depth = PITCH * 0.46;
   const rOut = o.rp + depth / 2;
   const rRoot = o.rp - depth / 2;
   const tone = o.tone ?? 2;
@@ -89,6 +93,25 @@ export function makeGear(parent, o) {
 }
 
 /**
+ * Engrenage à partir d'une image détourée (le rouage fourni).
+ * o.img : { src, w, h, cx, cy, rp, toothDeg } en pixels de l'image :
+ * centre, rayon primitif et angle d'une dent, pour caler l'engrènement.
+ * Un disque noir derrière la roue rend ses jours noirs au début du récit.
+ */
+export function makeImageGear(parent, o) {
+  const k = o.rp / o.img.rp;
+  const g = el('g', { transform: `translate(${r1(o.cx)} ${r1(o.cy)})`, cls: 'gear gear-image' }, parent);
+  const backing = el('circle', { r: r1(o.rp * 0.9), fill: '#000' }, g);
+  const rot = el('g', {}, g);
+  const inner = el('g', { transform: `rotate(${-o.img.toothDeg}) scale(${k.toFixed(5)}) translate(${-o.img.cx} ${-o.img.cy})` }, rot);
+  el('image', { href: o.img.src, width: o.img.w, height: o.img.h, preserveAspectRatio: 'none' }, inner);
+  return {
+    g, rot, backing, rp: o.rp, n: o.n, cx: o.cx, cy: o.cy,
+    set(angle) { rot.setAttribute('transform', `rotate(${(angle * 180 / Math.PI).toFixed(2)})`); },
+  };
+}
+
+/**
  * Train d'engrenages : chaque roue est placée au contact de sa parente et calée
  * pour que les dents s'imbriquent. Retourne des roues avec un rapport et une phase.
  * spec: [{ id, rp, parent?, angleDeg?, cx?, cy?, spokes, tone }]
@@ -110,7 +133,7 @@ export function gearTrain(parent, specs) {
       const a = ((th - P.phase0) * P.n) / TAU;
       phase0 = th + Math.PI - (TAU / n) * (0.5 - a);
     }
-    const gear = makeGear(parent, { ...s, cx, cy, rp, n });
+    const gear = s.img ? makeImageGear(parent, { ...s, cx, cy, rp, n }) : makeGear(parent, { ...s, cx, cy, rp, n });
     out[s.id] = Object.assign(gear, { ratio, phase0 });
   }
   return out;

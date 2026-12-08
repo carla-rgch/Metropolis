@@ -32,8 +32,15 @@
   --ui-ink: #f1e6c8;
   --ui-muted: #b9ab88;
   --font: "Futura", "Century Gothic", "Avenir Next", "Josefin Sans", "Trebuchet MS", system-ui, sans-serif;
+  --font-cf: "Quicksand", "Avenir Next", "Century Gothic", system-ui, sans-serif;
   --font-text: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
 }
+
+/* Quicksand (SIL OFL) — typographie des CTA et des informations de fin,
+   proche de celle du site de la Cinémathèque française. */
+@font-face { font-family: "Quicksand"; src: url("../assets/fonts/quicksand-latin-500-normal.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Quicksand"; src: url("../assets/fonts/quicksand-latin-600-normal.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Quicksand"; src: url("../assets/fonts/quicksand-latin-700-normal.woff2") format("woff2"); font-weight: 700; font-display: swap; }
 
 *,
 *::before,
@@ -96,7 +103,13 @@ a:hover { color: var(--poster-pale); }
 .js .grain {
   display: block; position: absolute; inset: -2px; pointer-events: none;
   background-repeat: repeat; background-size: 180px 180px;
-  mix-blend-mode: overlay; opacity: .22;
+  mix-blend-mode: overlay; opacity: .15;
+}
+.film-grain { display: none; }
+.js .film-grain {
+  display: block; position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; pointer-events: none;
+  mix-blend-mode: screen; opacity: .42;
 }
 .js .vignette {
   display: block; position: absolute; inset: 0; pointer-events: none;
@@ -265,3 +278,16 @@ a:hover { color: var(--poster-pale); }
   .js .scroll-hint::after { animation: none; }
   .js .notice, .js .finale, .js .finale .cta { transition: opacity .2s linear; transform: none; }
 }
+
+/* ---------------------------------------------------------------------
+   Typographie de fin (CTA, légende, sources, réservation) : Quicksand
+   --------------------------------------------------------------------- */
+.poster-figure figcaption { font-family: var(--font-cf); font-weight: 600; letter-spacing: .04em; font-size: .82rem; }
+.btn { font-family: var(--font-cf); font-weight: 700; letter-spacing: .06em; font-size: .86rem; }
+.sources, .sources-inner, .booking { font-family: var(--font-cf); font-weight: 500; }
+.sources h2, .booking h2 { font-family: var(--font-cf); font-weight: 700; letter-spacing: .1em; }
+.credits dt, .booking legend, .seats, .booking-proto { font-family: var(--font-cf); font-weight: 700; letter-spacing: .08em; }
+.credits dd, .source-list a { font-weight: 600; }
+.note, .source-list span { font-weight: 500; }
+.stepper output { font-family: var(--font-cf); font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .js .film-grain { display: none; } }

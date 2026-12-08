@@ -2,7 +2,7 @@
 // à la caméra, à la palette et aux notices. Aucune dépendance externe.
 import { el, clamp, lerp, smooth, seg } from './svg.js';
 import { buildDefs, noiseTile } from './layers/defs.js';
-import { buildMechanics, HERO } from './layers/mechanics.js';
+import { buildMechanics, HERO, HERO_HOLE } from './layers/mechanics.js';
 import { buildWorkers } from './layers/workers.js';
 import { buildCity } from './layers/city.js';
 import { buildPoster, POSTER, POSTER_SRC, robotCenter } from './layers/poster.js';
@@ -86,8 +86,10 @@ function computeKeys() {
   const fin = { cx: POSTER.x + POSTER.w / 2, cy: POSTER.y - top / z + vh / (2 * z), lz: Math.log(z) };
 
   keys = [
-    frameKey(0.0, HERO.x + 10, HERO.y + 6, 300, 300),
-    frameKey(0.05, HERO.x + 10, HERO.y, 390, 390),
+    // départ dans le trou central du rouage (noir), puis on recule à travers lui
+    frameKey(0.0, HERO.x, HERO.y, HERO_HOLE * 0.7, HERO_HOLE * 0.7),
+    frameKey(0.035, HERO.x, HERO.y, HERO_HOLE * 3.6, HERO_HOLE * 3.6),
+    frameKey(0.085, HERO.x, HERO.y, 600, 600),
     frameKey(0.165, 1000, 4930, 1500, 1050),
     frameKey(0.27, 1000, mobile ? 5150 : 5070, mobile ? 1700 : 2700, 1780),
     frameKey(0.37, 1000, mobile ? 5150 : 5070, mobile ? 1700 : 2700, 1780),
@@ -120,7 +122,9 @@ function cameraAt(p) {
 // ---------------------------------------------------------------------------
 const STEP_BOUNDS = [0, 0.1, 0.25, 0.42, 0.6, 0.72, 0.85, 0.93];
 let reduced = reduceMQ.matches;
-let progress = 0, shown = -1, alpha = 0, lastP = 0, lastTime = performance.now() / 1000;
+let progress = 0, shown = -1, alpha = 0, lastP = 0, pending = 0, lastTime = performance.now() / 1000;
+const IDLE_SPEED = 0.09;   // rad/s de l'engrenage héros à l'arrêt
+const SCROLL_DRIVE = 42;  // radians ajoutés pour un récit parcouru en entier
 let activeNotice = null;
 
 function storyProgress() {
@@ -140,10 +144,11 @@ function render(force = false) {
   applyPalette(seg(p, 0.4, 0.62) * 0.55 + seg(p, 0.62, 0.86) * 0.45);
   const vig = 1 - seg(p, 0.0, 0.18) * 0.45 - seg(p, 0.18, 0.4) * 0.35 - seg(p, 0.45, 0.7) * 0.2;
   stage.style.setProperty('--vignette', vig.toFixed(3));
-  stage.style.setProperty('--dark', (0.5 * (1 - seg(p, 0.0, 0.13))).toFixed(3));
+  stage.style.setProperty('--dark', (0.3 * (1 - seg(p, 0.02, 0.13))).toFixed(3));
 
   if (p < 0.68) mech.update(alpha);
   mech.grow(seg(p, 0.375, 0.445));
+  mech.heroBacking(1 - seg(p, 0.07, 0.15));
   if (p > 0.08 && p < 0.64) workers.update(alpha);
   city.update(p, performance.now() / 1000);
   poster.update(p);
@@ -169,7 +174,7 @@ function render(force = false) {
 }
 
 // Mouvement réduit : 8 états fixes, fondu simple entre eux, rouages immobiles.
-const ANCHORS = [0, 0.17, 0.33, 0.52, 0.655, 0.82, 0.93, 1];
+const ANCHORS = [0.085, 0.17, 0.33, 0.52, 0.655, 0.82, 0.93, 1];
 function anchorFor(p) { return ANCHORS[Math.min(ANCHORS.length - 1, Math.floor(p * ANCHORS.length))]; }
 
 let switching = false;
@@ -193,16 +198,27 @@ function frame() {
   const dt = Math.min(0.05, now - lastTime);
   lastTime = now;
   progress = storyProgress();
-  // L'engrenage se met à tourner dès que le visiteur commence à défiler ;
-  // le défilement lui-même ajoute un peu d'élan.
-  const speed = seg(progress, 0.004, 0.05) * 1.15;
-  alpha += dt * speed + (progress - lastP) * 26 * seg(progress, 0.0, 0.03);
+  // Sans défilement, les rouages tournent très lentement ; c'est le scroll qui
+  // les entraîne (élan amorti pour éviter les à-coups de la molette).
+  const idle = seg(progress, 0.004, 0.04) * IDLE_SPEED;
+  pending += (progress - lastP) * SCROLL_DRIVE;
   lastP = progress;
+  const step = pending * Math.min(1, dt * 5);
+  pending -= step;
+  alpha += dt * idle + step;
   render();
   requestAnimationFrame(frame);
 }
-function start() { if (!running && !reduced && visible) { running = true; lastTime = performance.now() / 1000; requestAnimationFrame(frame); } }
-function stop() { running = false; }
+// Grain de vieux film (vidéo en boucle, désactivé en mouvement réduit)
+const film = document.getElementById('film-grain');
+function filmPlay(on) {
+  if (!film) return;
+  if (on && !reduced) { const pr = film.play(); if (pr) pr.catch(() => {}); }
+  else film.pause();
+}
+
+function start() { if (!running && !reduced && visible) { running = true; lastTime = performance.now() / 1000; lastP = storyProgress(); requestAnimationFrame(frame); } filmPlay(visible && !document.hidden); }
+function stop() { running = false; filmPlay(false); }
 
 function onScroll() {
   progress = storyProgress();

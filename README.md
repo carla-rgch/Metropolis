@@ -23,6 +23,25 @@ chemin. La hauteur est recalculée d'après le fichier ; si le cadrage diffère,
 Les couleurs « poster » (`--poster-*` dans `css/style.css`, `OCHRE` dans `js/main.js`) ont été
 prélevées sur ce fichier.
 
+## Autres fichiers fournis
+
+- `assets/rouage.webp` : le rouage fourni, détouré (son faux fond en damier a été retiré).
+  Il remplace le premier engrenage ; le récit commence dans son trou central. Ses mesures
+  (centre, rayon, angle d'une dent) sont dans `HERO_IMG`, `js/layers/mechanics.js`.
+  Toute la mécanique utilise désormais le même pas de dents (16 dents pour la roue héros).
+- `assets/old-film-grain.mp4` / `.webm` : la texture « vieux film » fournie, convertie en
+  niveaux de gris, 1280 px, 24 i/s, sans son (≈ 1 Mo), posée en surimpression (fusion
+  *screen*, opacité 0,42 dans `css/style.css`, classe `.film-grain`). Elle est masquée en
+  mouvement réduit.
+- `assets/concrete-wall.jpg` : le mur de béton de la scène finale.
+- `assets/fonts/` : Quicksand (SIL Open Font License), utilisée pour la légende, les
+  boutons, la zone Sources et la maquette de réservation.
+
+## Rotation des engrenages
+
+Au repos, les rouages tournent très lentement (`IDLE_SPEED`, `js/main.js`) ; c'est le
+défilement qui les entraîne (`SCROLL_DRIVE`), avec un léger amorti.
+
 ## Organisation
 
 ```

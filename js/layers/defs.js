@@ -122,9 +122,9 @@ export function buildDefs(svg) {
 
   // Projecteur sur le mur, centré sur l'affiche
   const spot = el('radialGradient', { id: 'wallSpot', gradientUnits: 'userSpaceOnUse', cx: 1000, cy: 820, r: 1500 }, defs);
-  stop(spot, 0, '#6f5f43', 0.55);
-  stop(spot, 0.55, '#3a3226', 0.25);
-  stop(spot, 1, '#0d0b09', 0);
+  stop(spot, 0, '#fff1d2', 0.13);
+  stop(spot, 0.45, '#000', 0);
+  stop(spot, 1, '#000', 0.6);
 
   return defs;
 }

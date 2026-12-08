@@ -6,6 +6,14 @@ import { gearTrain, makeGear } from './gears.js';
 
 export const HERO = { x: 1000, y: 5000 }; // l'engrenage du premier plan
 
+// Rouage fourni, détouré : mesures en pixels de l'image (centre, rayon primitif
+// entre pied et sommet des dents, angle d'une dent, rayon du trou central).
+export const HERO_IMG = {
+  src: 'assets/rouage.webp', w: 1000, h: 1006, cx: 500, cy: 503, rp: 433, toothDeg: 0.75, hole: 80,
+};
+/** Rayon du trou central du rouage, en unités monde. */
+export const HERO_HOLE = (HERO_IMG.hole / HERO_IMG.rp) * 220;
+
 function beltPath(c1, ra, c2, rb) {
   const dx = c2.x - c1.x, dy = c2.y - c1.y, d = Math.hypot(dx, dy);
   const phi = Math.atan2(dy, dx);
@@ -120,7 +128,7 @@ export function buildMechanics(world) {
   // --- Train d'engrenages principal (l'engrenage héros est « g0 ») ---
   const front = el('g', { id: 'gears-front' }, root);
   const train = gearTrain(front, [
-    { id: 'g0', cx: HERO.x, cy: HERO.y, rp: 220, spokes: 5, tone: 3 },
+    { id: 'g0', cx: HERO.x, cy: HERO.y, rp: 220, img: HERO_IMG },
     { id: 'g1', parent: 'g0', angleDeg: -38, rp: 128, spokes: 4, tone: 2 },
     { id: 'g2', parent: 'g0', angleDeg: 158, rp: 300, spokes: 6, tone: 2 },
     { id: 'g3', parent: 'g1', angleDeg: -92, rp: 80, spokes: 0, tone: 3 },
@@ -201,6 +209,8 @@ export function buildMechanics(world) {
 
   return {
     root, train,
+    /** Disque noir derrière le rouage : opaque au départ, il s'efface au dézoom. */
+    heroBacking(o) { train.g0.backing.setAttribute('opacity', o.toFixed(3)); },
     /** Montée des conduites vers la dalle de la ville (scène 4). */
     grow(g) {
       for (const e of extensions) {

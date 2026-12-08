@@ -4,6 +4,7 @@
 import { el, r1, lerp, seg } from '../svg.js';
 
 export const POSTER_SRC = 'assets/metropolis-poster-original.jpg';
+export const WALL_SRC = 'assets/concrete-wall.jpg';
 
 // Position de l'affiche dans le monde (unités du dessin).
 export const POSTER = { x: 700, y: 200, w: 600, h: 600 * (699 / 309) };
@@ -25,24 +26,14 @@ export function buildPoster(world, defs) {
   const mask = el('mask', { id: 'robotMask', maskUnits: 'userSpaceOnUse', x: -2000, y: -2000, width: 6000, height: 7000 }, defs);
   const maskRect = el('rect', { x: -2000, y: -2000, width: 6000, height: 7000, fill: 'url(#robotGrad)' }, mask);
 
-  // ---- mur ----
+  // ---- mur : béton (assets/concrete-wall.jpg) ----
   const wall = el('g', { id: 'layer-wall', opacity: 0 }, world);
-  el('rect', { x: -9000, y: -6000, width: 20000, height: 16000, cls: 'fwall' }, wall);
-  el('rect', { x: -9000, y: -6000, width: 20000, height: 16000, fill: 'url(#wallNoise)', opacity: 0.55 }, wall);
-  // joints de panneaux de béton
-  let joints = '';
-  for (let x = -3800; x < 6000; x += 1200) joints += `M${x} -6000V10000`;
-  for (let y = -2600; y < 6000; y += 900) joints += `M-9000 ${y}H11000`;
-  el('path', { d: joints, fill: 'none', stroke: '#000', 'stroke-width': 10, opacity: 0.35 }, wall);
-  // restes d'anciennes affiches (papier nu, sans texte)
-  const torn = (x, y, w, h, seed) => { // bord inférieur déchiré
-    let d = `M${x} ${y}H${x + w}V${y + h}`;
-    let s = seed;
-    for (let xx = x + w; xx > x; xx -= 22) { s = (s * 9301 + 49297) % 233280; d += `L${Math.max(x, xx - 22)} ${r1(y + h - (s / 233280) * h * 0.35)}`; }
-    return d + 'Z';
-  };
-  [[240, 1640, 330, 240, 3], [1420, 60, 300, 380, 8], [1430, 1480, 220, 200, 5], [300, 180, 260, 300, 11]]
-    .forEach(([x, y, w, h, sd], i) => el('path', { d: torn(x, y, w, h, sd), fill: i % 2 ? '#5d5444' : '#4d4639', opacity: 0.3 }, wall));
+  el('rect', { x: -9000, y: -6000, width: 20000, height: 16000, fill: '#2a2a2a' }, wall);
+  const cxw = POSTER.x + POSTER.w / 2, cyw = POSTER.y + POSTER.h / 2;
+  el('image', {
+    href: WALL_SRC, x: cxw - 2700, y: cyw - 1350, width: 5400, height: 2700,
+    preserveAspectRatio: 'xMidYMid slice',
+  }, wall);
   el('rect', { x: -9000, y: -6000, width: 20000, height: 16000, fill: 'url(#wallSpot)' }, wall);
 
   // ---- affiche ----
