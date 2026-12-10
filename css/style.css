@@ -112,17 +112,18 @@ a:hover { color: var(--poster-pale); }
 /* Vieux film : vidéo fournie (blanc + poussières et rayures noires + fenêtre du projecteur),
    posée en multiplication sur toute l'image */
 .film, .grain { display: none; }
-/* grain argentique fin, tout du long (discret : une petite texture qui saute de place 6 fois par seconde) */
-.js .grain {
-  display: block; position: absolute; inset: -10%; pointer-events: none;
-  background: url("../assets/grain-a.png") repeat; background-size: 180px 180px;
-  opacity: .2; animation: grain 1s steps(6) infinite;   /* mélange normal (moins coûteux qu'« overlay ») */
+/* grain argentique fin, tout du long : trois tirages de grain qui s'alternent sur place
+   (8 fois par seconde) — il scintille sans glisser ; seule l'opacité change (aucun redessin) */
+.js .grain { display: block; position: absolute; inset: 0; pointer-events: none; opacity: .13; }
+.js .grain i {
+  position: absolute; inset: 0; opacity: 0; background-repeat: repeat; background-size: 200px 200px;
+  animation: grain-flick .375s step-end infinite;
 }
-@keyframes grain {
-  0% { transform: translate(0, 0); } 17% { transform: translate(-7%, 3%); } 33% { transform: translate(4%, -6%); }
-  50% { transform: translate(-3%, 8%); } 67% { transform: translate(8%, 2%); } 83% { transform: translate(-6%, -4%); } 100% { transform: translate(2%, 5%); }
-}
-@media (prefers-reduced-motion: reduce) { .js .grain { animation: none; } }
+.js .grain i:nth-child(1) { background-image: url("../assets/grain-1.png"); }
+.js .grain i:nth-child(2) { background-image: url("../assets/grain-2.png"); animation-delay: -.125s; }
+.js .grain i:nth-child(3) { background-image: url("../assets/grain-3.png"); animation-delay: -.25s; }
+@keyframes grain-flick { 0% { opacity: 1; } 33.34% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .js .grain i { animation: none; } .js .grain i:nth-child(1) { opacity: 1; } }
 .js .film {
   display: block; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
   object-fit: cover; mix-blend-mode: multiply; transform: scale(1.03);
@@ -242,13 +243,10 @@ a:hover { color: var(--poster-pale); }
   transition: background .2s, color .2s, border-color .2s;
 }
 .btn-primary {
-  /* or de l'affiche, dégradé vertical ; même contour fin que « Découvrir le film » */
-  background: linear-gradient(180deg, #f7d47f 0%, #dcab55 48%, #a97730 100%);
-  color: #1a1208; border: 1px solid rgba(235,192,109,.6);
+  /* or de l'affiche, aplat ; contour brun très foncé */
+  background: #d6a855; color: #1a1208; border: 2px solid #22150a;
 }
-.btn-primary:hover, .btn-primary:focus-visible {
-  background: linear-gradient(180deg, #ffe39a 0%, #ebbd66 48%, #b98538 100%); color: #1a1208; border-color: var(--poster-pale);
-}
+.btn-primary:hover, .btn-primary:focus-visible { background: #e8bd68; color: #1a1208; border-color: #22150a; }
 .btn-ghost { background: rgba(18,16,16,.55); color: var(--poster-light); border: 1px solid rgba(235,192,109,.6); }
 .btn-ghost:hover, .btn-ghost:focus-visible { background: rgba(235,192,109,.12); color: var(--poster-pale); border-color: var(--poster-pale); }
 

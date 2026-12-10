@@ -145,7 +145,7 @@ const titles = createTitles();
 const loaderEl = document.getElementById('loader'), loaderFill = document.getElementById('loader-fill');
 let loadedAt = null;
 async function preload() {
-  const urls = [...cityImages(), 'assets/maria.webp', 'assets/robot.webp', 'assets/titre-metropolis.webp', 'assets/grain.png', 'assets/grain-a.png'];
+  const urls = [...cityImages(), 'assets/maria.webp', 'assets/robot.webp', 'assets/titre-metropolis.webp', 'assets/grain-1.png', 'assets/grain-2.png', 'assets/grain-3.png'];
   const total = urls.length + 2;
   let done = 0;
   const tick = () => setStyle(loaderFill, '--p', (++done / total).toFixed(3));
