@@ -206,9 +206,10 @@ function storyProgress() {
 // on réduit sa définition.
 let quality = 1, slowFrames = 0;
 function adapt(ms) {
-  slowFrames = ms > 20 ? slowFrames + 1 : Math.max(0, slowFrames - 1);
-  if (slowFrames > 20 && quality > 0.7) {
-    quality = Math.max(0.7, quality * 0.88);
+  // (sans descendre trop bas : une image floue/pixellisée donne l'impression d'un chargement)
+  slowFrames = ms > 24 ? slowFrames + 1 : Math.max(0, slowFrames - 1);
+  if (slowFrames > 30 && quality > 0.8) {
+    quality = Math.max(0.8, quality * 0.9);
     slowFrames = 0;
     machine.resize(vw, vh, quality);
   }
@@ -255,7 +256,6 @@ function render(force = false) {
   // --- objectif : vignettage, flou des bords, grain ---
   const vSvg = 1 - seg(q, 0.44, 0.7) * 0.25;   // le vignettage reste marqué sur la ville
   stage.style.setProperty('--vignette', lerp(0.95, vSvg, xf).toFixed(3));
-  stage.style.setProperty('--edge-blur', `${(lerp(2.6, 1.8, xf) * (1 - seg(q, 0.86, 0.92) * 0.6)).toFixed(2)}px`);
   stage.style.setProperty('--grain', (lerp(0.5, 0.36, xf) - seg(q, 0.88, 0.93) * 0.12).toFixed(3));
   stage.style.setProperty('--dark', '0');
 

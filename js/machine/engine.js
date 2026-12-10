@@ -51,6 +51,17 @@ export class Engine {
     this.K = Math.max(cssW / 1920, Math.min(cssH / 1080, cssW / 900)) * dpr;
   }
 
+  /** Dimensions imposées (rendu secondaire en basse définition). */
+  resizeTo(W, H, K, dpr) {
+    if (W !== this.W || H !== this.H) {
+      this.W = W; this.H = H; this.cv.width = W; this.cv.height = H;
+      for (const c of [...this.layers, this.e1, this.e2]) { c.width = W; c.height = H; }
+      this.small.width = Math.max(2, Math.round(W / 4)); this.small.height = Math.max(2, Math.round(H / 4));
+      this.tiny.width = Math.max(2, Math.round(W / 12)); this.tiny.height = Math.max(2, Math.round(H / 12));
+    }
+    this.K = K; this.dpr = dpr;
+  }
+
   /** Calque vierge. */
   layer(i) {
     const c = this.layers[i], g = c.getContext('2d');

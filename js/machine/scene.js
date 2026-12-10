@@ -55,6 +55,7 @@ ROWS.forEach((d, i) => {
 });
 // Dalle de la ville (au-dessus de la tête) : sa position à l'écran guide les calques SVG.
 const SLAB = -20500;
+const ROOM_GEARS = 0.5, ROOM_DARK = 0.7, ROOM_LIGHT = 0.1;   // fond de la salle : sombre, rouages géants à peine visibles
 
 // ---- Rythme : u (avancement du récit dans la partie 1) → v (« temps » de la mise en scène) ----
 // Toutes les étapes ci-dessous sont exprimées en v ; WARP fixe combien de défilement (en vh)
@@ -129,9 +130,37 @@ export async function createMachine(canvas, base = 'assets/') {
   const img = await loadImages({
     g1: base + 'rouages/g1.webp', g2: base + 'rouages/g2.webp', g3: base + 'rouages/g3.webp', g4: base + 'rouages/g4.webp',
     hands: base + 'hands.webp', head: base + 'tete-machine.webp', plate: base + 'fond-machine.webp', wheel: base + 'hands-wheel.webp',
-    floor: base + 'sol-beton.webp', rai: base + 'rai.webp', pupil: base + 'pupille.webp',
+    floor: base + 'sol-beton.webp', rai: base + 'rai.webp', pupil: base + 'pupille.webp', headShadow: base + 'tete-ombre.webp',
   });
-  const E = new Engine(canvas, img);
+  let E = new Engine(canvas, img);
+  // la salle (mur, rouages géants, cuves, sol, fumée) est rendue en plus basse définition puis
+  // agrandie : elle est sombre et lointaine, et c'est elle qui coûtait le plus pendant le recul
+  const ER = new Engine(document.createElement('canvas'), img), ROOM_F = 0.6;
+  // tête : l'éclairage est cuit dans l'image ; version réduite pour le flou de près
+  const headLo = (() => {
+    const c = document.createElement('canvas'); c.width = 900; c.height = 700;
+    const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img.head, 0, 0, 900, 700);
+    return c;
+  })();
+  // pupilles assombries comme le reste de la tête
+  const pupilDark = (() => {
+    const im = img.pupil, c = document.createElement('canvas'); c.width = im.naturalWidth || im.width; c.height = im.naturalHeight || im.height;
+    const g = c.getContext('2d'); g.drawImage(im, 0, 0); g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = 'rgba(0,0,0,.38)'; g.fillRect(0, 0, c.width, c.height);
+    return c;
+  })();
+  // ce qui est transparent dans la gueule (le noir du tunnel) : on y efface la salle
+  const MM = { x0: 700, y0: 370, x1: 1100, y1: 880 };          // en px de l'image de référence 1800 × 1400
+  const mouthMask = (() => {
+    const k = (img.head.naturalWidth || img.head.width) / 1800;
+    const sx = Math.round(MM.x0 * k), sy = Math.round(MM.y0 * k), w = Math.round((MM.x1 - MM.x0) * k), h = Math.round((MM.y1 - MM.y0) * k);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'); g.drawImage(img.head, sx, sy, w, h, 0, 0, w, h);
+    const d = g.getImageData(0, 0, w, h);
+    for (let i = 3; i < d.data.length; i += 4) { d.data[i] = 255 - d.data[i]; d.data[i - 1] = d.data[i - 2] = d.data[i - 3] = 0; }
+    g.putImageData(d, 0, 0);
+    return c;
+  })();
 
   // --- mains : bras + levier, demi-roue ancrée dans le sol ; silhouettes noires pour la pénombre ---
   const silOf = (im) => {
@@ -454,6 +483,63 @@ export async function createMachine(canvas, base = 'assets/') {
     }
   }
 
+  // Salle : mur du fond, engrenages géants, cuves, sol, fumée. Dessinée avec le moteur courant
+  // (E = moteur basse définition pendant l'appel) ; le noir du tunnel de la gueule y est effacé.
+  function drawRoom(g, room, glow, alpha, t, smokeA) {
+    const W = E.W, H = E.H;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalAlpha = 1; g.globalCompositeOperation = 'copy';
+    g.fillStyle = '#010101'; g.fillRect(0, 0, W, H);
+    g.globalCompositeOperation = 'source-over';
+    const key = lightFrom(W * 0.08, -H * 0.35);
+    const s = E.project(g, DB);
+    g.globalAlpha = room;
+    g.save(); g.scale(Z, Z);
+    drawBackWall(E, g, -9000, -12000, 9000, FLOOR / Z + 10, s * Z);
+    g.restore();
+    // engrenages géants contre le mur du fond, à peine visibles dans la pénombre
+    E.project(g, DB - 0.15);
+    for (const [k, x, y, r, sp] of [['g1', -17000, -5000, 9500, 1], ['g3', 17500, -2500, 11000, -0.8], ['g2', 1500, -15500, 8000, 1.3], ['g4', -6500, -17500, 5200, -1.7], ['g3', 9000, -16000, 6000, 1.1]]) {
+      g.save(); g.translate(GC.x + x, y); g.rotate(alpha * 0.08 * sp + x * 0.001);
+      g.globalAlpha = room * ROOM_GEARS;
+      g.drawImage(img[k], -r, -r, r * 2, r * 2);
+      g.restore();
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalAlpha = room * ROOM_DARK; g.fillStyle = '#000'; g.fillRect(0, 0, W, H); // pénombre
+    // lumière sourde sur le mur, derrière la tête
+    {
+      const c = E.toScreen(GC.x, HEAD.y + HEAD.h * 0.3, DB), R = Math.max(W, H) * 0.7;
+      const lg = g.createRadialGradient(c.x, c.y, 0, c.x, c.y, R);
+      lg.addColorStop(0, `rgba(150,146,138,${ROOM_LIGHT})`); lg.addColorStop(1, 'rgba(150,146,138,0)');
+      g.globalAlpha = room; g.globalCompositeOperation = 'screen'; g.fillStyle = lg; g.fillRect(0, 0, W, H);
+      g.globalCompositeOperation = 'source-over';
+    }
+    // le haut de la salle se perd dans le noir (vers la ville)
+    const top = E.toScreen(0, HEAD.y - 4000, DB).y;
+    const fade = g.createLinearGradient(0, top - H * 0.6, 0, top + H * 0.2);
+    fade.addColorStop(0, 'rgba(0,0,0,1)'); fade.addColorStop(1, 'rgba(0,0,0,0)');
+    g.globalAlpha = 1; g.fillStyle = fade; g.fillRect(0, 0, W, Math.max(0, top + H * 0.2));
+    const { c, g: l } = E.layer(2);
+    const s2 = E.project(l, DH + 1);
+    l.globalAlpha = room;
+    l.save(); l.scale(Z, Z);
+    for (const [x, r] of [[-3300, 330], [-2600, 300], [2600, 300], [3300, 330]]) drawTank(E, l, x, -1500, FLOOR / Z + 2, r, s2 * Z);
+    l.restore();
+    l.globalAlpha = 1;
+    E.shade(c, { ...key, bevel: 1.8, rim: 0.25, shd: 0.55, hi: 0.06, lo: 0.85, dark: 0.45 });
+    E.compose(g, c, { shadow: { a: 0.6, blur: 30, dx: 0, dy: 24 } });
+    floor(g, room, glow);
+    creatureSmoke(g, t, smokeA);
+    // rien de la salle ne se voit à travers la gueule : le tunnel reste noir
+    E.project(g, DH);
+    g.globalAlpha = 1; g.globalCompositeOperation = 'destination-out';
+    const m0 = himg(MM.x0, MM.y0);
+    g.drawImage(mouthMask, m0.x, m0.y, (MM.x1 - MM.x0) * HK, (MM.y1 - MM.y0) * HK);
+    g.globalCompositeOperation = 'source-over';
+    g.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
   function render(u, t, alpha, omega, still = false) {
     const g = E.g, W = E.W, H = E.H;
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -475,53 +561,16 @@ export async function createMachine(canvas, base = 'assets/') {
     // ----- fond -----
     g.fillStyle = '#010101'; g.fillRect(0, 0, W, H);
 
-    // ----- salle : mur du fond, cuves, sol -----
-    if (room > 0 && headIn) {
-      // rien de la salle ne se voit à travers la gueule : dedans, seulement les rouages qui
-      // s'éteignent dans le noir
-      const m0 = E.toScreen(MOUTH.x0, MOUTH.y0, DH), m1 = E.toScreen(MOUTH.x1, MOUTH.y1, DH);
-      g.save();
+    // ----- salle : mur du fond, cuves, sol, fumée (basse définition) -----
+    const smokeA = seg(u, 0.6, 0.68) * (1 - seg(u, 0.88, 0.92));
+    const roomDrawn = room > 0 && headIn;
+    if (roomDrawn) {
+      ER.resizeTo(Math.max(2, Math.round(W * ROOM_F)), Math.max(2, Math.round(H * ROOM_F)), E.K * ROOM_F, E.dpr * ROOM_F);
+      Object.assign(ER.cam, E.cam, { oy: (E.cam.oy || 0) * ROOM_F, jx: (E.cam.jx || 0) * ROOM_F, jy: (E.cam.jy || 0) * ROOM_F });
+      const E0 = E; E = ER;
+      try { drawRoom(ER.g, room, glow, alpha, t, smokeA); } finally { E = E0; }
       g.setTransform(1, 0, 0, 1, 0, 0);
-      g.beginPath(); g.rect(0, 0, W, H); g.rect(m0.x, m0.y, m1.x - m0.x, m1.y - m0.y); g.clip('evenodd');
-      const s = E.project(g, DB);
-      g.globalAlpha = room;
-      g.save(); g.scale(Z, Z);
-      drawBackWall(E, g, -9000, -12000, 9000, FLOOR / Z + 10, s * Z);
-      g.restore();
-      // engrenages géants contre le mur du fond, à peine visibles dans la pénombre
-      E.project(g, DB - 0.15);
-      for (const [k, x, y, r, sp] of [['g1', -17000, -5000, 9500, 1], ['g3', 17500, -2500, 11000, -0.8], ['g2', 1500, -15500, 8000, 1.3], ['g4', -6500, -17500, 5200, -1.7], ['g3', 9000, -16000, 6000, 1.1]]) {
-        g.save(); g.translate(GC.x + x, y); g.rotate(alpha * 0.08 * sp + x * 0.001);
-        g.globalAlpha = room * 0.75;
-        g.drawImage(img[k], -r, -r, r * 2, r * 2);
-        g.restore();
-      }
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      g.globalAlpha = room * 0.62; g.fillStyle = '#000'; g.fillRect(0, 0, W, H); // pénombre
-      // lumière sourde sur le mur, derrière la tête
-      {
-        const c = E.toScreen(GC.x, HEAD.y + HEAD.h * 0.3, DB), R = Math.max(W, H) * 0.7;
-        const lg = g.createRadialGradient(c.x, c.y, 0, c.x, c.y, R);
-        lg.addColorStop(0, 'rgba(150,146,138,.16)'); lg.addColorStop(1, 'rgba(150,146,138,0)');
-        g.globalAlpha = room; g.globalCompositeOperation = 'screen'; g.fillStyle = lg; g.fillRect(0, 0, W, H);
-        g.globalCompositeOperation = 'source-over';
-      }
-      // le haut de la salle se perd dans le noir (vers la ville)
-      const top = E.toScreen(0, HEAD.y - 4000, DB).y;
-      const fade = g.createLinearGradient(0, top - H * 0.6, 0, top + H * 0.2);
-      fade.addColorStop(0, 'rgba(0,0,0,1)'); fade.addColorStop(1, 'rgba(0,0,0,0)');
-      g.globalAlpha = 1; g.fillStyle = fade; g.fillRect(0, 0, W, Math.max(0, top + H * 0.2));
-      const { c, g: l } = E.layer(2);
-      const s2 = E.project(l, DH + 1);
-      l.globalAlpha = room;
-      l.save(); l.scale(Z, Z);
-      for (const [x, r] of [[-3300, 330], [-2600, 300], [2600, 300], [3300, 330]]) drawTank(E, l, x, -1500, FLOOR / Z + 2, r, s2 * Z);
-      l.restore();
-      l.globalAlpha = 1;
-      E.shade(c, { ...key, bevel: 1.8, rim: 0.25, shd: 0.55, hi: 0.06, lo: 0.85, dark: 0.45 });
-      E.compose(g, c, { shadow: { a: 0.6, blur: 30, dx: 0, dy: 24 } });
-      floor(g, room, glow);
-      g.restore();
+      g.drawImage(ER.cv, 0, 0, ER.W, ER.H, 0, 0, W, H);
     }
 
     // ----- machinerie (derrière la tête : vue par la gueule une fois la tête traversée) -----
@@ -552,7 +601,7 @@ export async function createMachine(canvas, base = 'assets/') {
     for (const L of LAYERS) if (L.d < DM && lit) machineLayer(g, L, key, alpha, omega, t, u, clamp(extra + (1 - expo) * 0.9), clip);
 
     // fumée des deux côtés de la créature (derrière la tête), pendant le recul
-    creatureSmoke(g, t, seg(u, 0.6, 0.68) * (1 - seg(u, 0.88, 0.92)));
+    if (!roomDrawn) creatureSmoke(g, t, smokeA);
 
     // ----- la tête : la caméra la traverse en reculant, sa gueule se referme sur les rouages -----
     if (headIn) {
@@ -561,10 +610,14 @@ export async function createMachine(canvas, base = 'assets/') {
       // dessinée dès qu'on a traversé son plan : les dents et le cadre de la gueule entrent par les
       // bords de l'écran pendant le recul (jamais d'apparition d'un coup)
       if (onScreen) {
-        const { c, g: l } = E.layer(3);
-        E.project(l, DH);
-        l.imageSmoothingQuality = 'high';
-        l.drawImage(img.head, HEAD.x, HEAD.y, HEAD.w, HEAD.h);
+        E.project(g, DH);
+        g.imageSmoothingQuality = 'medium';
+        // ombre portée sur le mur (silhouette floue pré-calculée)
+        const px = HEAD.w * 24 / 270, py = HEAD.h * 24 / 210;
+        g.globalAlpha = 0.6;
+        g.drawImage(img.headShadow, HEAD.x - px, HEAD.y - py + (14 * E.dpr) / sH, HEAD.w + 2 * px, HEAD.h + 2 * py);
+        g.globalAlpha = 1;
+        g.drawImage(img.head, HEAD.x, HEAD.y, HEAD.w, HEAD.h);
         // pupilles mobiles, dans le blanc des yeux
         const eye0 = E.toScreen(himg(903, 190).x, himg(903, 190).y, DH);
         let tx = Math.sin(t * 0.37) * 0.35, ty = Math.sin(t * 0.23 + 1) * 0.2;
@@ -573,22 +626,16 @@ export async function createMachine(canvas, base = 'assets/') {
         look.x += (tx - look.x) * Math.min(1, dtl * 4); look.y += (ty - look.y) * Math.min(1, dtl * 4);
         for (const e of EYES) {
           const [bx, by, rx, ry] = e.ball, b = himg(bx, by);
-          l.save();
-          l.beginPath(); l.ellipse(b.x, b.y, rx * HK, ry * HK, 0, 0, Math.PI * 2); l.clip();
+          g.save();
+          g.beginPath(); g.ellipse(b.x, b.y, rx * HK, ry * HK, 0, 0, Math.PI * 2); g.clip();
           const p = himg(e.c[0] + look.x * 14 - 31, e.c[1] + look.y * 8 - 31);
-          l.drawImage(img.pupil, p.x, p.y, 62 * HK, 62 * HK);
-          l.restore();
+          g.drawImage(pupilDark, p.x, p.y, 62 * HK, 62 * HK);
+          g.restore();
         }
-        E.shade(c, {
-          ...key, bevel: 1.4, rim: 0.16, shd: 0.45, hi: 0.05, lo: 0.75, dark: 0.14 + 0.12 * room,
-          pools: [
-            { x: W * 0.3, y: H * 0.1, r: Math.max(W, H) * 0.7, a: 0.06 },
-            { x: mouth.x, y: mouth.y + MOUTH_R * sH, r: MOUTH_R * sH * 2.4, a: 0.2 * glow },
-          ],
-        });
         // si près de l'objectif, la tête est floue
         const blur = clamp((sH / E.K - 0.9) / 2.5);
-        E.compose(g, c, { shadow: { a: 0.6, blur: 36, dx: 0, dy: 14 }, blur: blur > 0.02, blurMix: blur });
+        if (blur > 0.02) { g.globalAlpha = blur; g.drawImage(headLo, HEAD.x, HEAD.y, HEAD.w, HEAD.h); g.globalAlpha = 1; }
+        g.setTransform(1, 0, 0, 1, 0, 0);
       }
       if (glow > 0) {
         g.setTransform(1, 0, 0, 1, 0, 0);
