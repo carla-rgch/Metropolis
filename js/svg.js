@@ -33,3 +33,30 @@ export const rectPath = (x, y, w, h) => `M${r1(x)} ${r1(y)}h${r1(w)}v${r1(h)}h${
 /** Chemin d'un cercle. */
 export const circlePath = (cx, cy, r) =>
   `M${r1(cx - r)} ${r1(cy)}a${r1(r)} ${r1(r)} 0 1 0 ${r1(2 * r)} 0a${r1(r)} ${r1(r)} 0 1 0 ${r1(-2 * r)} 0z`;
+
+/**
+ * Interpolation cubique monotone (Fritsch–Carlson) : passe par chaque clé sans la dépasser,
+ * vitesse continue (pas d'arrêt à chaque clé) ; deux clés égales font une vraie pause.
+ * xs croissants ; renvoie la valeur en x.
+ */
+export function monotone(xs, ys, x) {
+  const n = xs.length;
+  if (x <= xs[0]) return ys[0];
+  if (x >= xs[n - 1]) return ys[n - 1];
+  let i = 0;
+  while (i < n - 2 && x > xs[i + 1]) i++;
+  const d = (k) => (ys[k + 1] - ys[k]) / (xs[k + 1] - xs[k]);
+  const tan = (k) => {
+    if (k === 0) return d(0);
+    if (k === n - 1) return d(n - 2);
+    const a = d(k - 1), b = d(k);
+    if (a * b <= 0) return 0;
+    const h0 = xs[k] - xs[k - 1], h1 = xs[k + 1] - xs[k];
+    const w1 = 2 * h1 + h0, w2 = h1 + 2 * h0;
+    return (w1 + w2) / (w1 / a + w2 / b);
+  };
+  const h = xs[i + 1] - xs[i], t = (x - xs[i]) / h;
+  const m0 = tan(i) * h, m1 = tan(i + 1) * h;
+  const t2 = t * t, t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * ys[i] + (t3 - 2 * t2 + t) * m0 + (-2 * t3 + 3 * t2) * ys[i + 1] + (t3 - t2) * m1;
+}

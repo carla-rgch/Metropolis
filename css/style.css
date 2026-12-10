@@ -32,6 +32,7 @@
   --ui-ink: #f1e6c8;
   --ui-muted: #b9ab88;
   --font: "Futura", "Century Gothic", "Avenir Next", "Josefin Sans", "Trebuchet MS", system-ui, sans-serif;
+  --font-metro: "Metropolis Lettrage", "Futura", "Century Gothic", sans-serif;
   --font-cf: "Quicksand", "Avenir Next", "Century Gothic", system-ui, sans-serif;
   --font-text: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
 }
@@ -41,6 +42,8 @@
 @font-face { font-family: "Quicksand"; src: url("../assets/fonts/quicksand-latin-500-normal.woff2") format("woff2"); font-weight: 500; font-display: swap; }
 @font-face { font-family: "Quicksand"; src: url("../assets/fonts/quicksand-latin-600-normal.woff2") format("woff2"); font-weight: 600; font-display: swap; }
 @font-face { font-family: "Quicksand"; src: url("../assets/fonts/quicksand-latin-700-normal.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+/* capitales du lettrage de l'affiche (js/lettering.js, exportées en police par city/font.py) */
+@font-face { font-family: "Metropolis Lettrage"; src: url("../assets/fonts/metropolis-lettrage.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
 
 *,
 *::before,
@@ -48,6 +51,7 @@
 
 html { background: var(--poster-ink); color: var(--ui-ink); -webkit-text-size-adjust: 100%; }
 body { margin: 0; font-family: var(--font-text); line-height: 1.5; overflow-x: hidden; }
+
 
 a { color: var(--poster-light); }
 a:hover { color: var(--poster-pale); }
@@ -71,7 +75,7 @@ a:hover { color: var(--poster-pale); }
    --------------------------------------------------------------------- */
 .story { position: relative; }
 .stage { position: relative; }
-.world, .grain, .vignette, .scroll-hint, .progress { display: none; }
+.world, .machine, .lens, .film, .vignette, .scroll-hint, .progress { display: none; }
 
 .cartouche { max-width: 40rem; margin: 0 auto; padding: 3rem 1.25rem 0; }
 .notice { margin: 0 0 1.2rem; font-size: 1.05rem; }
@@ -86,7 +90,7 @@ a:hover { color: var(--poster-pale); }
 /* ---------------------------------------------------------------------
    Récit avec JS : scène épinglée
    --------------------------------------------------------------------- */
-.js .story { height: 1300vh; }
+.js .story { height: 3080vh; }   /* PART1_VH + PART2_VH + 100 (js/main.js) */
 .js .stage {
   position: sticky; top: 0;
   height: 100vh; height: 100svh;
@@ -100,22 +104,41 @@ a:hover { color: var(--poster-pale); }
 }
 .js .stage.is-switching .world { opacity: 0; }
 
-.js .grain {
-  display: block; position: absolute; inset: -2px; pointer-events: none;
-  background-repeat: repeat; background-size: 180px 180px;
-  mix-blend-mode: overlay; opacity: .15;
-}
-.film-grain { display: none; }
-.js .film-grain {
+.js .machine {
   display: block; position: absolute; inset: 0; width: 100%; height: 100%;
-  object-fit: cover; pointer-events: none;
-  mix-blend-mode: screen; opacity: .42;
+  transition: opacity .28s ease;
+}
+.js .stage.is-switching .machine { opacity: 0 !important; }
+/* Flou léger sur les bords de l'image (objectif), net au centre */
+.js .lens {
+  display: block; position: absolute; inset: 0; pointer-events: none;
+  -webkit-backdrop-filter: blur(var(--edge-blur, 2px)); backdrop-filter: blur(var(--edge-blur, 2px));
+  -webkit-mask-image: radial-gradient(ellipse 72% 68% at 50% 50%, transparent 52%, #000 100%);
+  mask-image: radial-gradient(ellipse 72% 68% at 50% 50%, transparent 52%, #000 100%);
+}
+/* Vieux film : vidéo fournie (blanc + poussières et rayures noires + fenêtre du projecteur),
+   posée en multiplication sur toute l'image */
+.film, .grain { display: none; }
+/* grain argentique fin, tout du long (une petite texture qui saute de place 12 fois par seconde) */
+.js .grain {
+  display: block; position: absolute; inset: -50%; pointer-events: none;
+  background: url("../assets/grain.png") repeat; background-size: 180px 180px;
+  mix-blend-mode: overlay; opacity: .32; animation: grain 0.5s steps(6) infinite;
+}
+@keyframes grain {
+  0% { transform: translate(0, 0); } 17% { transform: translate(-7%, 3%); } 33% { transform: translate(4%, -6%); }
+  50% { transform: translate(-3%, 8%); } 67% { transform: translate(8%, 2%); } 83% { transform: translate(-6%, -4%); } 100% { transform: translate(2%, 5%); }
+}
+@media (prefers-reduced-motion: reduce) { .js .grain { animation: none; } }
+.js .film {
+  display: block; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
+  object-fit: cover; mix-blend-mode: multiply; transform: scale(1.03);
 }
 .js .vignette {
   display: block; position: absolute; inset: 0; pointer-events: none;
   background:
     linear-gradient(rgba(0,0,0,var(--dark, 0)), rgba(0,0,0,var(--dark, 0))),
-    radial-gradient(ellipse 66% 60% at 50% 48%, transparent 0%, rgba(0,0,0,.45) 52%, #000 96%);
+    radial-gradient(ellipse 76% 70% at 50% 48%, transparent 40%, rgba(0,0,0,.36) 70%, rgba(0,0,0,.8) 100%);
   opacity: var(--vignette, 1);
 }
 
@@ -167,6 +190,26 @@ a:hover { color: var(--poster-pale); }
 .js .scroll-hint.is-hidden { opacity: 0; }
 @keyframes hint { 0%, 100% { transform: scaleY(.4); transform-origin: top; } 50% { transform: scaleY(1); transform-origin: top; } }
 
+/* Musique */
+.sound { display: none; }
+.js .sound {
+  display: inline-flex; align-items: center; gap: .5rem; position: absolute; z-index: 5;
+  top: clamp(.6rem, 2vh, 1.2rem); right: clamp(.6rem, 2vw, 1.6rem);
+  padding: .45rem .8rem .45rem .6rem; border: 1px solid rgba(255,255,255,.25); border-radius: 999px;
+  background: rgba(10,9,7,.55); backdrop-filter: blur(4px); color: rgba(255,255,255,.82); cursor: pointer;
+  font: 600 .66rem/1 var(--font); letter-spacing: .16em; text-transform: uppercase;
+  transition: background .3s, color .3s, border-color .3s;
+}
+.js .sound:hover { background: rgba(10,9,7,.78); color: #fff; }
+.js .sound:focus-visible { outline: 2px solid var(--poster-pale); outline-offset: 3px; }
+.js .sound .sound-off { display: none; }
+.js .sound:not(.is-on) .sound-waves { opacity: .35; }
+.js .sound[aria-pressed="false"] .sound-off { display: inline; }
+.js .sound[aria-pressed="false"] .sound-waves { display: none; }
+.js .sound:not(.is-on) { animation: sound-call 2.6s ease-in-out 1.5s 3; }
+@keyframes sound-call { 50% { border-color: rgba(252,218,129,.85); color: #fff; } }
+@media (prefers-reduced-motion: reduce) { .js .sound:not(.is-on) { animation: none; } }
+
 /* Progression */
 .js .progress {
   display: flex; flex-direction: column; gap: .55rem;
@@ -211,7 +254,14 @@ a:hover { color: var(--poster-pale); }
 /* ---------------------------------------------------------------------
    Sources
    --------------------------------------------------------------------- */
-.sources { background: var(--poster-ink); border-top: 1px solid rgba(209,167,89,.2); }
+/* Le mur de la scène finale se prolonge ici (position et échelle calculées en JS) */
+.sources { position: relative; background: radial-gradient(120% 60% at 50% 0%, #1a150e 0%, #0b0a09 60%, #050505 100%); }
+/* fond qui se perd dans le noir en bas de page */
+.sources::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: min(70%, 60vh); pointer-events: none;
+  background: linear-gradient(180deg, rgba(5,5,5,0), rgba(5,5,5,.75) 55%, #050505);
+}
+.sources-inner { position: relative; z-index: 1; }
 .sources-inner { max-width: 52rem; margin: 0 auto; padding: clamp(3rem, 8vh, 5rem) 1.25rem 4rem; }
 .sources h2 {
   margin: 0 0 1.8rem; font: 600 .9rem/1.2 var(--font); letter-spacing: .22em; text-transform: uppercase; color: var(--poster-gold);
@@ -226,7 +276,7 @@ a:hover { color: var(--poster-pale); }
 .note { font-size: .82rem; color: var(--ui-muted); max-width: 44rem; }
 
 /* ---------------------------------------------------------------------
-   Maquette de réservation
+   Réservation
    --------------------------------------------------------------------- */
 .booking {
   width: min(28rem, calc(100vw - 2rem)); max-height: calc(100svh - 2rem); overflow: auto;
@@ -274,7 +324,7 @@ a:hover { color: var(--poster-pale); }
    Mouvement réduit : étapes statiques, fondus simples (géré aussi en JS)
    --------------------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
-  .js .story { height: 800vh; }
+  .js .story { height: 1150vh; }
   .js .scroll-hint::after { animation: none; }
   .js .notice, .js .finale, .js .finale .cta { transition: opacity .2s linear; transform: none; }
 }
@@ -290,4 +340,68 @@ a:hover { color: var(--poster-pale); }
 .credits dd, .source-list a { font-weight: 600; }
 .note, .source-list span { font-weight: 500; }
 .stepper output { font-family: var(--font-cf); font-weight: 700; }
-@media (prefers-reduced-motion: reduce) { .js .film-grain { display: none; } }
+@media (prefers-reduced-motion: reduce) { .js .film-marks { display: none; } }
+
+/* ---------------------------------------------------------------------
+   Textes lettrés (d'après le titre de l'affiche), écrits à la plume
+   --------------------------------------------------------------------- */
+.title-crowd, .title-recon { display: none; }
+.js .title-crowd, .js .title-recon {
+  display: block; position: absolute; left: 50%; pointer-events: none; opacity: 0; transform: translateX(-50%);
+}
+.js .title-crowd { top: 33%; width: min(92vw, 1000px); height: min(22vh, 220px); }
+.js .title-recon { top: 9vh; width: min(78vw, 1150px); height: min(25vh, 270px); }
+.js .title-crowd canvas, .js .title-recon canvas { display: block; width: 100%; height: 100%; }
+@media (max-width: 640px) {
+  .js .title-recon { top: 8vh; height: 24vh; }
+  .js .title-crowd { height: 18vh; }
+}
+
+/* ---------------------------------------------------------------------
+   Fin : Maria sort du bas de l'écran, au centre, puis devient le robot (anneaux de lumière) ;
+   titre en haut, boutons en bas au centre. Maria est placée en JS sur les yeux du robot.
+   --------------------------------------------------------------------- */
+.robot, .maria, .rings, .title-main { display: none; }
+/* Maria et le robot : même image, même cadrage ; le robot apparaît en fondu par-dessus Maria */
+.js .robot, .js .maria {
+  display: block; position: absolute; left: 50%; bottom: 0; pointer-events: none; opacity: 0;
+  --hips: .46;
+  height: calc(var(--robot-vis, 65vh) / var(--hips)); width: auto; max-width: none;
+  transform: translate(-50%, calc((1 - var(--hips)) * 100% + var(--rise, 1) * 105%));
+  filter: brightness(calc(1 + var(--flash, 0)));
+}
+.js .rings { display: block; position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen; }
+.js .rings i {
+  position: absolute; left: 0; top: 0; border-radius: 50%; opacity: 0;
+  border: .5vh solid rgba(240, 190, 96, .45);
+  box-shadow: 0 0 2.6vh .8vh rgba(226, 160, 62, .35), inset 0 0 2.6vh .8vh rgba(226, 160, 62, .25);
+  filter: blur(.35vh);
+}
+.js .title-main {
+  display: block; position: absolute; left: 50%; top: 1.5vh; width: min(80vw, 1250px, 42vh * 2.17); height: auto;
+  transform: translateX(-50%) translateY(calc((1 - var(--in, 0)) * -2vh)) scale(calc(.96 + var(--in, 0) * .04));
+  opacity: 0; pointer-events: none; filter: drop-shadow(0 .6vh 1.4vh rgba(0,0,0,.45));
+}
+.js .finale { position: absolute; inset: 0; top: 0; padding: 0; pointer-events: none; }
+.js .finale .cta, .js .finale.show-cta .cta {
+  position: absolute; left: 50%; bottom: 5vh; top: auto; right: auto; margin: 0; pointer-events: auto;
+  flex-direction: row; justify-content: center; align-items: center; gap: .9rem; transform: translateX(-50%);
+  width: max-content; max-width: 92vw;
+}
+.js .finale .cta { opacity: 0; }
+.js .finale.show-cta .cta { opacity: 1; }
+.js .finale .cta .btn { box-shadow: 0 8px 26px rgba(0,0,0,.45); }
+.js .finale .btn-ghost { background: rgba(18,14,8,.72); backdrop-filter: blur(3px); }
+@media (max-width: 640px) {
+  .js .robot, .js .maria { --robot-vis: 62vh; }
+  .js .title-main { top: 8.5vh; width: 92vw; }
+  .js .sound { padding: .4rem .7rem .4rem .55rem; }
+  .js .sound.is-on .sound-label { display: none; }
+  .js .finale .cta, .js .finale.show-cta .cta { flex-direction: column; align-items: stretch; bottom: 4vh; width: min(19rem, 88vw); }
+}
+
+
+/* Typo de Metropolis : boutons et sous-titres */
+.btn { font-family: var(--font-metro); font-weight: 400; font-size: .95rem; letter-spacing: .12em; }
+.sources h2, .booking h2 { font-family: var(--font-metro); font-weight: 400; font-size: 1.35rem; letter-spacing: .1em; }
+.credits dt, .booking legend { font-family: var(--font-metro); font-weight: 400; font-size: .9rem; letter-spacing: .12em; }

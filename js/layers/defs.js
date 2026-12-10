@@ -25,6 +25,11 @@ function stop(parent, offset, color, opacity = 1) {
 export function buildDefs(svg) {
   const defs = el('defs', {}, svg);
 
+  // Lueur juste au-dessus de la dalle (la ville devinée pendant le raccord)
+  const sg = el('linearGradient', { id: 'slabGlow', x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+  el('stop', { offset: 0, style: 'stop-color:var(--t4)', 'stop-opacity': 0 }, sg);
+  el('stop', { offset: 1, style: 'stop-color:var(--t4)', 'stop-opacity': 0.22 }, sg);
+
   // Ciel / profondeur : noir en bas (machines), clair en haut (ville luxueuse).
   const sky = el('linearGradient', { id: 'skyGrad', gradientUnits: 'userSpaceOnUse', x1: 0, y1: -2600, x2: 0, y2: 6400 }, defs);
   stop(sky, 0, 'var(--sky3)');
@@ -82,6 +87,12 @@ export function buildDefs(svg) {
   stop(side, 0, 'var(--t0)', 0);
   stop(side, 1, 'var(--t0)', 0.65);
 
+  // Brume de la ville (pâle, plus dense vers le haut : profondeur atmosphérique du film)
+  const fog = el('linearGradient', { id: 'cityFog', gradientUnits: 'userSpaceOnUse', x1: 0, y1: -1500, x2: 0, y2: 3700 }, defs);
+  stop(fog, 0, 'var(--t5)', 0.55);
+  stop(fog, 0.6, 'var(--t4)', 0.18);
+  stop(fog, 1, 'var(--t3)', 0);
+
   // Brume verticale (les bâtiments s'estompent vers le bas dans les vues larges).
   const haze = el('linearGradient', { id: 'hazeUp', x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
   stop(haze, 0, 'var(--t0)', 0);
@@ -92,14 +103,15 @@ export function buildDefs(svg) {
     el('pattern', { id, width: w, height: h, patternUnits: 'userSpaceOnUse', ...extra }, defs);
 
   // Fenêtres sombres en grille
-  let p = pat('winGrid', 22, 30);
-  el('rect', { x: 6, y: 6, width: 10, height: 17, cls: 'f0', opacity: 0.85 }, p);
+  let p = pat('winGrid', 14, 18);
+  el('rect', { x: 3, y: 3, width: 8, height: 11, cls: 'f0', opacity: 0.8 }, p);
+  el('rect', { x: 0, y: 0, width: 1.4, height: 18, cls: 'f4', opacity: 0.25 }, p);
   // Fenêtres en bandes verticales (immeubles de bureaux)
   p = pat('winStrip', 16, 44);
   el('rect', { x: 5, y: 4, width: 6, height: 36, cls: 'f0', opacity: 0.8 }, p);
   // Fenêtres éclairées (quartiers hauts)
-  p = pat('winLit', 20, 28);
-  el('rect', { x: 5, y: 6, width: 9, height: 14, cls: 'f4', opacity: 0.85 }, p);
+  p = pat('winLit', 13, 17);
+  el('rect', { x: 3, y: 3, width: 7, height: 10, cls: 'f4', opacity: 0.8 }, p);
   // Fenêtres cintrées (espaces luxueux)
   p = pat('winArch', 34, 64);
   el('path', { d: 'M8 58V22a9 9 0 0 1 18 0V58z', cls: 'f5', opacity: 0.8 }, p);
@@ -121,10 +133,10 @@ export function buildDefs(svg) {
   el('image', { href: noiseTile(180, 70, 21), width: 180, height: 180 }, p);
 
   // Projecteur sur le mur, centré sur l'affiche
-  const spot = el('radialGradient', { id: 'wallSpot', gradientUnits: 'userSpaceOnUse', cx: 1000, cy: 820, r: 1500 }, defs);
-  stop(spot, 0, '#fff1d2', 0.13);
-  stop(spot, 0.45, '#000', 0);
-  stop(spot, 1, '#000', 0.6);
+  const spot = el('radialGradient', { id: 'wallSpot', gradientUnits: 'userSpaceOnUse', cx: 1000, cy: 900, r: 900 }, defs);
+  stop(spot, 0, '#fff1d2', 0.07);
+  stop(spot, 0.6, '#fff1d2', 0);
+  stop(spot, 1, '#fff1d2', 0);
 
   return defs;
 }

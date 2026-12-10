@@ -4,15 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Metropolis — Fritz Lang, 1927</title>
-  <meta name="description" content="Récit illustré au défilement : de la machine souterraine à l'affiche de Metropolis par Heinz Schulz-Neudamm.">
+  <meta name="claude:search" content="Récit illustré au défilement sur le film Metropolis : un intertitre de film muet s'écrit, la caméra recule à travers une machinerie en profondeur puis la gueule de la machine, descend son escalier entre des rangées de mains, remonte vers la ville dorée qui surgit (tour à coupole, gratte-ciel Art déco, projecteurs) jusqu'à Maria qui devient le robot devant la ville. Lettrage d'après l'affiche, texture de vieux film, sources et réservation.">
+  <meta name="description" content="Récit illustré au défilement : de la machine souterraine à la ville et au robot de Metropolis.">
   <meta name="theme-color" content="#121010">
-  <link rel="preload" href="assets/metropolis-poster-original.jpg" as="image">
   <link rel="preload" href="assets/fonts/quicksand-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
   <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
-  <a class="skip-link" href="#finale">Passer l'animation et aller à l'affiche</a>
+  <a class="skip-link" href="#finale">Passer l'animation et aller à la fin</a>
 
   <header class="site-header">
     <h1 class="visually-hidden">Metropolis, film de Fritz Lang (1927) : récit illustré</h1>
@@ -29,54 +29,42 @@
       <h2 id="story-title" class="visually-hidden">De la machine à l'affiche</h2>
 
       <div class="stage" id="stage">
-        <svg class="world" id="world" role="img" aria-labelledby="world-title world-desc"
+        <!-- la salle des machines (canvas) est dessous ; la ville (SVG) descend par-dessus au raccord -->
+        <canvas class="machine" id="machine" aria-hidden="true"></canvas>
+        <svg class="world" id="world" role="img" aria-label="Illustration animée de la ville de Metropolis" aria-describedby="world-desc"
              preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
-          <title id="world-title">Illustration animée de la ville de Metropolis</title>
-          <desc id="world-desc">Un engrenage en gros plan se révèle être une pièce d'une immense machine actionnée
-            par des rangées d'ouvriers. Au-dessus de la machine, la ville se construit ; le regard monte entre les
-            tours jusqu'au robot de l'affiche, puis découvre l'affiche de Heinz Schulz-Neudamm collée sur un mur.</desc>
+          <desc id="world-desc">Sur un fond noir, le cadre orné d'un intertitre de film muet apparaît et une phrase s'y
+            écrit : « Échec critique et commercial, c'est pourtant le film le plus cher de son époque ». La caméra recule
+            à travers une machinerie de roues dentées, de pistons, de tuyaux et de vannes qui fument, puis à travers la
+            gueule de la machine de Metropolis, où les rouages sombrent dans l'ombre. Elle descend l'escalier de la tête et
+            recule entre des rangées de mains qui actionnent des leviers, puis remonte au-dessus de la tête :
+            « 1 000 figurants filmés six fois pour créer 6 000 silhouettes ». Au-dessus, la dalle de la ville : les
+            immeubles Art déco en surgissent autour d'une tour à coupole, dans une brume dorée, sous des rayons et des projecteurs ; dans le ciel,
+            « Le film original a disparu. La Cinémathèque a commandé une reconstitution en 1970. » Maria sort du bas
+            de l'écran au premier plan, au centre ; des anneaux de lumière la parcourent et elle devient le robot, tandis que le titre « Metropolis » apparaît en haut.</desc>
         </svg>
 
+        <!-- Partie 1 (salle des machines) : rendu canvas, js/machine/*. -->
+        <!-- Fin : Maria sort du bas de l'écran, puis devient le robot (anneaux de lumière) -->
+        <img class="maria" id="maria" src="assets/maria.webp" width="767" height="2200" alt="" aria-hidden="true">
+        <img class="robot" id="robot" src="assets/robot.webp" width="767" height="2200" alt="" aria-hidden="true">
+        <div class="rings" id="rings" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <div class="lens" aria-hidden="true"></div>
+        <!-- Textes lettrés (d'après le titre de l'affiche), écrits à la plume -->
+        <div class="title-crowd" id="title-crowd"><canvas aria-hidden="true"></canvas>
+          <p class="visually-hidden">1 000 figurants filmés six fois pour créer 6 000 silhouettes.</p></div>
+        <div class="title-recon" id="title-recon"><canvas aria-hidden="true"></canvas>
+          <p class="visually-hidden">Le film original a disparu. La Cinémathèque a commandé une reconstitution en 1970.</p></div>
+        <img class="title-main" id="title-main" src="assets/titre-metropolis.webp" width="1600" height="731" alt="" aria-hidden="true">
+        <!-- texture « vieux film » (vidéo fournie : poussières, rayures, fenêtre du projecteur), en multiplication -->
         <div class="grain" aria-hidden="true"></div>
-        <video class="film-grain" id="film-grain" muted loop playsinline autoplay
-               preload="auto" aria-hidden="true" tabindex="-1" disablepictureinpicture>
-          <source src="assets/old-film-grain.mp4" type="video/mp4">
-          <source src="assets/old-film-grain.webm" type="video/webm">
-        </video>
+        <video class="film film-video" id="film-video" src="assets/vieux-film.mp4" muted loop autoplay playsinline preload="auto" aria-hidden="true" tabindex="-1"></video>
         <div class="vignette" aria-hidden="true"></div>
 
-        <!-- Notices de médiation : une seule visible à la fois -->
-        <div class="cartouche" id="cartouche">
-          <p class="notice" data-from="0.115" data-to="0.245">
-            Une mégapole divisée en deux niveaux.
-            <a class="notice-src" href="https://www.cinematheque.fr/film/40645.html">Source : Cinémathèque française</a>
-          </p>
-          <p class="notice" data-from="0.27" data-to="0.43">
-            En bas, les ouvriers actionnent les machines qui font fonctionner la ville.
-            <a class="notice-src" href="https://www.cinematheque.fr/film/40645.html">Source : Cinémathèque française</a>
-          </p>
-          <p class="notice" data-from="0.46" data-to="0.59">
-            Au-dessus, les dirigeants vivent dans les espaces luxueux de Metropolis.
-            <a class="notice-src" href="https://www.cinematheque.fr/film/40645.html">Source : Cinémathèque française</a>
-          </p>
-          <p class="notice" data-from="0.615" data-to="0.715">
-            Une production de l'UFA&nbsp;: 17 mois de fabrication, dont 310 jours et 60 nuits de tournage.
-            <a class="notice-src" href="https://www.filmportal.de/thema/die-krise-parufamet-und-gigantomanie">Source : filmportal.de</a>
-          </p>
-          <p class="notice" data-from="0.765" data-to="0.865">
-            À la demande de Joh Fredersen, l'inventeur Rotwang transforme le robot pour lui donner l'apparence de Maria.
-            <a class="notice-src" href="https://www.cinematheque.fr/zooms/robot-metropolis/fr/telechargement/metropolis2011-VF.pdf">Source : dossier de la Cinémathèque, p.&nbsp;8</a>
-          </p>
-        </div>
-
-        <!-- Légende et boutons : sous l'affiche, en fin de parcours.
+        <!-- Fin : Maria devient le robot, le titre apparaît, les boutons sont incrustés en bas, au centre.
              Sans JavaScript, ce bloc s'affiche normalement dans le flux. -->
         <div class="finale" id="finale" tabindex="-1">
-          <figure class="poster-figure">
-            <img class="poster-img" src="assets/metropolis-poster-original.jpg" width="309" height="699"
-                 alt="Affiche de Metropolis par Heinz Schulz-Neudamm : le titre en lettres anguleuses domine des tours dessinées en perspective, baignées de rayons de lumière ocre ; en bas, le visage métallique du robot regarde de face.">
-            <figcaption>Affiche de Heinz Schulz-Neudamm, 1926.</figcaption>
-          </figure>
+          <h2 class="visually-hidden">Metropolis</h2>
           <div class="cta">
             <button type="button" class="btn btn-primary" id="open-booking" aria-haspopup="dialog">Réserver une séance</button>
             <a class="btn btn-ghost" href="https://www.cinematheque.fr/film/40645.html" rel="noopener" target="_blank">Découvrir le film et ses archives<span class="visually-hidden"> (site de la Cinémathèque française, nouvel onglet)</span></a>
@@ -84,6 +72,16 @@
         </div>
 
         <p class="scroll-hint" id="scroll-hint" aria-hidden="true"><span>Faites défiler</span></p>
+        <!-- Musique de fond (js/music.js) : démarre au premier clic, touche ou toucher -->
+        <button type="button" class="sound" id="sound" aria-pressed="false">
+          <svg class="sound-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+            <path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/>
+            <g class="sound-waves" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></g>
+            <path class="sound-off" d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+          <span class="sound-label">Activer la musique</span>
+        </button>
         <ol class="progress" id="progress" aria-hidden="true">
           <li></li><li></li><li></li><li></li><li></li><li></li><li></li><li></li>
         </ol>
@@ -109,40 +107,34 @@
         <ul class="source-list">
           <li><a href="https://www.cinematheque.fr/film/40645.html">Cinémathèque française — fiche du film <cite>Metropolis</cite></a>
             <span>Division de la ville en deux niveaux, générique.</span></li>
-          <li><a href="https://www.cinematheque.fr/zooms/robot-metropolis/fr/telechargement/metropolis2011-VF.pdf">Cinémathèque française — dossier « Le robot de Metropolis » (PDF)</a>
-            <span>Rotwang et l'apparence de Maria (p.&nbsp;8).</span></li>
           <li><a href="https://www.moma.org/collection/works/88252">MoMA — Heinz Schulz-Neudamm, <cite>Poster for Metropolis</cite>, 1926</a>
             <span>Auteur et date de l'affiche.</span></li>
-          <li><a href="https://www.filmportal.de/thema/die-krise-parufamet-und-gigantomanie">filmportal.de — « Die Krise: Parufamet und Gigantomanie »</a>
-            <span>Durée de fabrication : 17 mois, 310 jours et 60 nuits de tournage.</span></li>
         </ul>
 
-        <p class="note">Les illustrations du parcours sont des dessins vectoriels originaux inspirés de l'affiche ;
-          aucun photogramme du film n'y est utilisé. Le robot visible avant le dernier dézoom est un recadrage
-          de l'affiche elle-même. L'impression que le robot regarde la ville relève de la mise en scène du site,
-          pas du film.</p>
-        <p class="note">Prototype de démonstration. Le module de réservation est une maquette&nbsp;: aucune séance réelle n'y est annoncée.</p>
+        <p class="note">Les illustrations du parcours sont des dessins originaux inspirés du film et de l'affiche ;
+          seul le visage de Maria (Brigitte Helm) est un photogramme du film. L'intertitre, les rouages, les mains et la tête-machine sont des
+          images fournies, animées en temps réel ; pistons, tuyaux, vannes et fond de la salle des machines sont dessinés ;
+          les immeubles de la ville sont des images fournies, teintées selon leur profondeur. Les textes sont tracés dans un lettrage dessiné d'après le titre de l'affiche. Le robot de la fin est une photographie de plateau détourée ; le titre reprend le logotype du film.</p>
       </div>
     </section>
   </main>
 
   <!-- ===================================================================
-       MAQUETTE DE RÉSERVATION (fictive)
+       RÉSERVATION
        =================================================================== -->
-  <dialog class="booking" id="booking" aria-labelledby="booking-title" aria-describedby="booking-proto">
+  <dialog class="booking" id="booking" aria-labelledby="booking-title">
     <form method="dialog" class="booking-form" id="booking-form">
       <div class="booking-head">
         <h2 id="booking-title">Réserver une séance</h2>
         <button type="button" class="booking-close" id="booking-close" aria-label="Fermer">×</button>
       </div>
-      <p class="booking-proto" id="booking-proto">Prototype d'interface — séances fictives, aucune réservation n'est enregistrée.</p>
 
       <div class="booking-step" id="booking-step-1">
         <fieldset>
-          <legend>Choisir une séance (exemples)</legend>
-          <label class="slot"><input type="radio" name="slot" value="Séance d'exemple A · ciné-concert" checked> <span>Séance d'exemple A</span> <small>Ciné-concert</small></label>
-          <label class="slot"><input type="radio" name="slot" value="Séance d'exemple B · version restaurée"> <span>Séance d'exemple B</span> <small>Version restaurée</small></label>
-          <label class="slot"><input type="radio" name="slot" value="Séance d'exemple C · séance scolaire"> <span>Séance d'exemple C</span> <small>Séance scolaire</small></label>
+          <legend>Choisir une séance</legend>
+          <label class="slot"><input type="radio" name="slot" value="Ciné-concert" checked> <span>Ciné-concert</span> <small>Musique jouée en direct</small></label>
+          <label class="slot"><input type="radio" name="slot" value="Version restaurée"> <span>Version restaurée</span> <small>Projection numérique</small></label>
+          <label class="slot"><input type="radio" name="slot" value="Séance scolaire"> <span>Séance scolaire</span> <small>Pour les classes</small></label>
         </fieldset>
         <div class="seats">
           <span id="seats-label">Places</span>
@@ -157,10 +149,8 @@
 
       <div class="booking-step" id="booking-step-2" hidden>
         <p class="booking-summary" id="booking-summary" tabindex="-1"></p>
-        <p>Cette maquette s'arrête ici : aucune séance réelle n'est programmée par ce prototype.</p>
         <div class="booking-actions">
-          <button type="button" class="btn btn-ghost" id="booking-back">Modifier</button>
-          <a class="btn btn-primary" href="https://www.cinematheque.fr/film/40645.html" rel="noopener" target="_blank">Voir la fiche du film</a>
+          <a class="btn btn-primary" id="booking-link" href="https://www.cinematheque.fr/" rel="noopener" target="_blank">Réserver<span class="visually-hidden"> (nouvel onglet)</span></a>
         </div>
       </div>
     </form>

@@ -1,22 +1,44 @@
 // Moteur du récit : construit les calques, relie la progression du scroll
-// à la caméra, à la palette et aux notices. Aucune dépendance externe.
-import { el, clamp, lerp, smooth, seg } from './svg.js';
-import { buildDefs, noiseTile } from './layers/defs.js';
-import { buildMechanics, HERO, HERO_HOLE } from './layers/mechanics.js';
-import { buildWorkers } from './layers/workers.js';
-import { buildCity } from './layers/city.js';
-import { buildPoster, POSTER, POSTER_SRC, robotCenter } from './layers/poster.js';
+// à la caméra, à la palette et aux textes. Aucune dépendance externe.
+//
+// Deux parties :
+//  1. p ∈ [0, PART1] : la salle des machines (storyboard partie 1), rendue en canvas
+//     (js/machine/*) : rouages fournis, pistons, mains, tête-machine, ville souterraine ;
+//  2. p ∈ [PART1, 1] : la ville (calques SVG js/layers/*), échelle q, puis le robot qui sort
+//     du bas de l'écran, le titre et les boutons.
+//     Pendant la remontée au-dessus de la tête, la dalle de la ville (SVG) descend déjà dans le
+//     cadre, calée à l'écran sur la caméra du canvas : un seul plan, sans fondu.
+import { el, clamp, lerp, smooth, seg, monotone } from './svg.js';
+import { buildDefs } from './layers/defs.js';
+import { buildCity, SLAB_Y, CITY_FINAL } from './layers/city.js';
 import { initBooking } from './booking.js';
+import { createMachine, warp, unwarp, PART1_VH } from './machine/scene.js';
+import { createTitles } from './titles.js';
+import { createMusic } from './music.js';
 
 const svg = document.getElementById('world');
 const stage = document.getElementById('stage');
 const story = document.getElementById('story');
 const finale = document.getElementById('finale');
 const hint = document.getElementById('scroll-hint');
+const machineCanvas = document.getElementById('machine');
 const dots = [...document.querySelectorAll('#progress li')];
-const notices = [...document.querySelectorAll('.notice')];
 const root = document.documentElement;
 const reduceMQ = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+// ---------------------------------------------------------------------------
+// Découpage du récit
+// ---------------------------------------------------------------------------
+// La partie 1 a son propre rythme (pauses réglées en vh dans js/machine/scene.js, WARP_VH) ;
+// la partie 2 en consomme PART2_VH. La hauteur de #story (css) doit valoir leur somme + 100vh.
+const PART2_VH = 1000;
+const PART1 = PART1_VH / (PART1_VH + PART2_VH);   // fin de la salle des machines (relais canvas → ville)
+// repères écrits pour l'ancien découpage (partie 1 linéaire sur [0, 0.6]) → progression actuelle
+const fromOld = (op) => (op < 0.6 ? unwarp(op / 0.6) * PART1 : PART1 + ((op - 0.6) / 0.4) * (1 - PART1));
+const vOf = (p) => warp(clamp(p / PART1));       // « temps » de la mise en scène de la partie 1
+const Q0 = 0.44;               // point d'entrée dans l'échelle des calques SVG
+const toQ = (p) => (p <= PART1 ? Q0 : Q0 + ((p - PART1) / (1 - PART1)) * (1 - Q0));
+const SLAB_VIEW = 2500;        // hauteur de monde SVG à l'écran pendant le raccord
 
 // ---------------------------------------------------------------------------
 // Palette : du noir et blanc vers les couleurs prélevées sur l'affiche.
@@ -44,28 +66,82 @@ function applyPalette(T) {
 }
 
 // ---------------------------------------------------------------------------
-// Construction de la scène
+// Construction de la scène SVG (ville, robot, affiche)
 // ---------------------------------------------------------------------------
 const defs = buildDefs(svg);
 const cam = el('g', { id: 'camera' }, svg);
-el('rect', { x: -9000, y: -6000, width: 20000, height: 16000, fill: 'url(#skyGrad)' }, cam);
-const city = buildCity(cam, defs);       // ville + fondations
-const mech = buildMechanics(cam);        // machine, rouages, pistons
-const workers = buildWorkers(cam, defs); // ouvriers
-const poster = buildPoster(cam, defs);   // mur, affiche, robot
-cam.appendChild(city.front);             // tours de premier plan devant le robot
+const scenery = el('g', { id: 'scenery' }, cam);   // ciel + ville
+// le ciel s'arrête à la dalle : en dessous, on voit encore la tête (canvas) pendant le raccord
+el('rect', { x: -9000, y: -6000, width: 20000, height: 6000 + SLAB_Y + 10, fill: 'url(#skyGrad)' }, scenery);
+const city = buildCity(scenery, defs);   // ville + fondations
+// bruitage : un coup sourd quand un immeuble sort de terre (plus fort au premier plan)
+const RISE = { nearest: 1, near: 0.85, mid: 0.55, back: 0.8, far: 0.35 };
+city.onRise = (layer, x) => music.thud(RISE[layer] ?? 0.5, Math.max(-0.8, Math.min(0.8, (x - 1000) / 3000)));
 
-document.querySelector('.grain').style.backgroundImage = `url(${noiseTile(180, 60, 3)})`;
+// Robot (tout premier plan, assets/robot.webp détouré) : --hips = hauteur des hanches dans
+// l'image (fraction depuis le haut) ; il sort du bas de l'écran jusqu'aux hanches.
+const robotEl = document.getElementById('robot');
+const titleEl = document.getElementById('title-main');
+const music = createMusic(document.getElementById('sound'));
+const mariaEl = document.getElementById('maria');
+const ringEls = [...document.querySelectorAll('#rings i')];
+// Maria et le robot : deux images de même cadrage (assets/maria.webp, assets/robot.webp)
 
-// Hauteur réelle de l'affiche fournie
-const probe = new Image();
-probe.onload = () => { poster.setRatio(probe.naturalHeight / probe.naturalWidth); computeKeys(); render(true); };
-probe.src = POSTER_SRC;
+// Fin : Maria sort du bas de l'écran ; pause sur elle ; puis des anneaux de lumière la parcourent
+// et elle devient le robot (fondu enchaîné, les deux images se superposent exactement), pendant
+// que le titre arrive.
+function finaleFigure(q) {
+  const rise = seg(q, 0.79, 0.835);
+  const m = seg(q, 0.88, 0.925);                    // transformation (après la pause sur Maria)
+  stage.style.setProperty('--rise', (1 - rise).toFixed(4));
+  const r = robotEl.getBoundingClientRect();
+  // fondu enchaîné : le robot monte d'abord par-dessus Maria, puis Maria s'efface peu à peu
+  const toRobot = smooth(seg(m, 0.12, 0.7));
+  const mariaOut = smooth(seg(m, 0.4, 1));
+  mariaEl.style.opacity = rise > 0 ? (1 - mariaOut).toFixed(3) : '0';
+  robotEl.style.opacity = rise > 0 ? toRobot.toFixed(3) : '0';
+  const flash = Math.sin(Math.PI * seg(m, 0.15, 0.85)) * 0.22;
+  stage.style.setProperty('--flash', flash.toFixed(3));
+  // anneaux : ils montent et descendent le long de la silhouette, comme dans le laboratoire de Rotwang
+  const env = Math.sin(Math.PI * m);
+  const top = r.top + r.height * 0.02, bottom = r.top + r.height * 0.44;
+  ringEls.forEach((el, i) => {
+    if (env <= 0.002) { el.style.opacity = '0'; return; }
+    const ph = (m * 2.2 + i / ringEls.length) % 1;
+    const tri = ph < 0.5 ? ph * 2 : 2 - ph * 2;    // aller-retour
+    const y = lerp(bottom, top, smooth(tri));
+    // plus larges que le corps, de tailles différentes
+    const w = r.width * (1.12 + [0, 0.38, 0.16, 0.5][i % 4] + 0.06 * Math.sin(i * 1.7 + m * 3)), h = w * 0.19;
+    el.style.width = `${w.toFixed(1)}px`; el.style.height = `${h.toFixed(1)}px`;
+    el.style.transform = `translate(${(r.left + r.width / 2 - w / 2).toFixed(1)}px, ${(y - h / 2).toFixed(1)}px)`;
+    el.style.opacity = (env * (0.55 + 0.45 * Math.sin(Math.PI * smooth(tri)))).toFixed(3);
+  });
+}
+
+// Partie 1 (canvas) et texture de film
+let machine = null;
+createMachine(machineCanvas).then((m) => {
+  machine = m;
+  machine.resize(stage.clientWidth, stage.clientHeight, quality);
+  render(true);
+}).catch((e) => { console.error(e); machineCanvas.hidden = true; });
+// les yeux de la tête-machine suivent le pointeur
+window.addEventListener('pointermove', (e) => {
+  if (!machine || e.pointerType === 'touch') return;
+  const r = machineCanvas.getBoundingClientRect();
+  machine.setPointer(e.clientX - r.left, e.clientY - r.top);
+}, { passive: true });
+document.addEventListener('pointerleave', () => machine?.setPointer(null, null));
+// texture de vieux film : une vidéo en boucle (en pause si l'utilisateur réduit les animations)
+const filmVideo = document.getElementById('film-video');
+if (reduceMQ.matches) { filmVideo.removeAttribute('autoplay'); filmVideo.pause(); }
+document.addEventListener('visibilitychange', () => { if (!reduceMQ.matches) (document.hidden ? filmVideo.pause() : filmVideo.play().catch(() => {})); });
+const titles = createTitles();
 
 // ---------------------------------------------------------------------------
-// Caméra : images clés (p, centre monde, boîte à cadrer, ancrage vertical)
+// Caméra SVG : images clés (q, centre monde, boîte à cadrer, ancrage vertical)
 // ---------------------------------------------------------------------------
-let vw = 0, vh = 0, keys = [], finalBox = null;
+let vw = 0, vh = 0, keys = [];
 
 function frameKey(p, cx, cy, w, h, ay = 0.5) {
   const z = Math.min(vw / w, vh / h);
@@ -75,57 +151,50 @@ function frameKey(p, cx, cy, w, h, ay = 0.5) {
 function computeKeys() {
   vw = stage.clientWidth; vh = stage.clientHeight;
   svg.setAttribute('viewBox', `0 0 ${vw} ${vh}`);
+  machine?.resize(vw, vh, quality);
+  titles.resize();
   const mobile = vw < 641;
-  const rc = robotCenter();
-
-  // Cadre final : l'affiche entière sur le mur, avec la place des boutons dessous.
-  const top = Math.max(18, vh * 0.045);
-  const reserve = mobile ? 168 : 128;
-  const z = Math.min((vh - top - reserve) / POSTER.h, (vw * 0.9) / POSTER.w);
-  finalBox = { z, top, bottom: top + POSTER.h * z };
-  const fin = { cx: POSTER.x + POSTER.w / 2, cy: POSTER.y - top / z + vh / (2 * z), lz: Math.log(z) };
 
   keys = [
-    // départ dans le trou central du rouage (noir), puis on recule à travers lui
-    frameKey(0.0, HERO.x, HERO.y, HERO_HOLE * 0.7, HERO_HOLE * 0.7),
-    frameKey(0.035, HERO.x, HERO.y, HERO_HOLE * 3.6, HERO_HOLE * 3.6),
-    frameKey(0.085, HERO.x, HERO.y, 600, 600),
-    frameKey(0.165, 1000, 4930, 1500, 1050),
-    frameKey(0.27, 1000, mobile ? 5150 : 5070, mobile ? 1700 : 2700, 1780),
-    frameKey(0.37, 1000, mobile ? 5150 : 5070, mobile ? 1700 : 2700, 1780),
-    frameKey(0.47, 1000, 4250, 3000, 2500),
-    frameKey(0.6, 1000, 3250, 2800, 4700),
-    frameKey(0.7, 1000, 1950, 1900, 2700),
-    frameKey(0.8, rc.x, rc.y, mobile ? 1000 : 1500, 1500, mobile ? 0.4 : 0.45),
-    frameKey(0.845, rc.x, rc.y, mobile ? 760 : 1150, 1150, mobile ? 0.38 : 0.44),
-    { p: 0.925, ...fin },
-    { p: 1.0, ...fin },
+    // q = Q0 : calé sur la caméra du canvas en fin de partie 1 (voir slabKey)
+    slabKey(1),
+    // la caméra continue de monter : la ville surgit du sol, de rien
+    frameKey(0.5, 1000, 3250, 3000, 2700),
+    frameKey(0.58, 1000, 2600, 3400, 3600),
+    // plus haut : beaucoup de ciel, où s'écrit le texte (pause)
+    frameKey(0.645, 1000, 420, 3900, 3500),
+    frameKey(0.745, 1000, 400, 3900, 3500),
+    // cadrage final : la composition de la ville, Maria puis le robot au centre (pause)
+    frameKey(0.79, CITY_FINAL.cx, CITY_FINAL.cy, mobile ? 1500 : 3000, 2300),
+    frameKey(1.0, CITY_FINAL.cx, CITY_FINAL.cy, mobile ? 1500 : 3000, 2300),
   ];
 }
 
+// Caméra SVG calée sur celle du canvas : la dalle est à l'endroit exact où le canvas la place.
+function slabKey(u, now = performance.now() / 1000) {
+  const z = vh / SLAB_VIEW;
+  const y = machine ? machine.slab(u, now) : vh * 0.5;
+  return { p: Q0, cx: 1000, cy: SLAB_Y - (y - vh / 2) / z, lz: Math.log(z) };
+}
+
+// Interpolation monotone : mouvement continu, sans arrêt aux clés (pauses = clés égales).
 function cameraAt(p) {
-  let i = 0;
-  while (i < keys.length - 2 && p > keys[i + 1].p) i++;
-  const a = keys[i], b = keys[i + 1];
-  const t = smooth((p - a.p) / (b.p - a.p));
-  const lz = lerp(a.lz, b.lz, t);
-  const z = Math.exp(lz);
-  // interpolation du centre pondérée par l'échelle (zoom plus naturel)
-  const za = Math.exp(a.lz), zb = Math.exp(b.lz);
-  const k = za === zb ? t : (1 / z - 1 / za) / (1 / zb - 1 / za);
-  const u = clamp(isFinite(k) ? k : t);
-  return { z, cx: lerp(a.cx, b.cx, u), cy: lerp(a.cy, b.cy, u) };
+  const ps = keys.map((k) => k.p);
+  return {
+    z: Math.exp(monotone(ps, keys.map((k) => k.lz), p)),
+    cx: monotone(ps, keys.map((k) => k.cx), p),
+    cy: monotone(ps, keys.map((k) => k.cy), p),
+  };
 }
 
 // ---------------------------------------------------------------------------
 // Rendu
 // ---------------------------------------------------------------------------
-const STEP_BOUNDS = [0, 0.1, 0.25, 0.42, 0.6, 0.72, 0.85, 0.93];
+const STEP_BOUNDS = [0, 0.05, 0.2, 0.38, 0.55, 0.72, 0.84, 0.94].map(fromOld);
 let reduced = reduceMQ.matches;
-let progress = 0, shown = -1, alpha = 0, lastP = 0, pending = 0, lastTime = performance.now() / 1000;
-const IDLE_SPEED = 0.09;   // rad/s de l'engrenage héros à l'arrêt
-const SCROLL_DRIVE = 42;  // radians ajoutés pour un récit parcouru en entier
-let activeNotice = null;
+let progress = 0, smoothP = 0, shown = -1, alpha = 0, omega = 0, lastP = 0, pending = 0, lastTime = performance.now() / 1000;
+const IDLE_SPEED = 0.025;  // rad/s : presque immobile quand on ne fait pas défiler (lourdeur)
+const SCROLL_DRIVE = 6;    // radians ajoutés pour un récit parcouru en entier
 
 function storyProgress() {
   const r = story.getBoundingClientRect();
@@ -133,39 +202,76 @@ function storyProgress() {
   return total > 0 ? clamp(-r.top / total) : 0;
 }
 
+// Qualité adaptative : si le rendu canvas est trop lent (appareils modestes),
+// on réduit sa définition.
+let quality = 1, slowFrames = 0;
+function adapt(ms) {
+  slowFrames = ms > 20 ? slowFrames + 1 : Math.max(0, slowFrames - 1);
+  if (slowFrames > 20 && quality > 0.7) {
+    quality = Math.max(0.7, quality * 0.88);
+    slowFrames = 0;
+    machine.resize(vw, vh, quality);
+  }
+}
+
 function render(force = false) {
-  const p = reduced ? anchorFor(progress) : progress;
+  const p = reduced ? anchorFor(progress) : smoothP;
   if (!force && p === shown && reduced) return;
   shown = p;
+  const q = toQ(p);
+  const now = performance.now() / 1000;
 
-  const c = cameraAt(p);
-  cam.setAttribute('transform', `matrix(${c.z.toFixed(5)} 0 0 ${c.z.toFixed(5)} ${(vw / 2 - c.cx * c.z).toFixed(2)} ${(vh / 2 - c.cy * c.z).toFixed(2)})`);
-
-  applyPalette(seg(p, 0.4, 0.62) * 0.55 + seg(p, 0.62, 0.86) * 0.45);
-  const vig = 1 - seg(p, 0.0, 0.18) * 0.45 - seg(p, 0.18, 0.4) * 0.35 - seg(p, 0.45, 0.7) * 0.2;
-  stage.style.setProperty('--vignette', vig.toFixed(3));
-  stage.style.setProperty('--dark', (0.3 * (1 - seg(p, 0.02, 0.13))).toFixed(3));
-
-  if (p < 0.68) mech.update(alpha);
-  mech.grow(seg(p, 0.375, 0.445));
-  mech.heroBacking(1 - seg(p, 0.07, 0.15));
-  if (p > 0.08 && p < 0.64) workers.update(alpha);
-  city.update(p, performance.now() / 1000);
-  poster.update(p);
-
-  // Notices
-  let current = null;
-  for (const n of notices) if (p >= +n.dataset.from && p <= +n.dataset.to) current = n;
-  if (current !== activeNotice) {
-    activeNotice?.classList.remove('is-active');
-    current?.classList.add('is-active');
-    activeNotice = current;
+  // --- partie 1 : canvas ---
+  const showMachine = p < PART1 && machine;
+  machineCanvas.style.visibility = showMachine ? '' : 'hidden';
+  machineCanvas.style.opacity = (1 - seg(p, PART1 - 0.006, PART1)).toFixed(3);
+  let c;
+  if (showMachine) {
+    const t0 = performance.now();
+    const u = vOf(p);
+    machine.render(u, reduced ? 2 : now, alpha, omega, reduced);
+    adapt(performance.now() - t0);
+    // la dalle de la ville descend dans le cadre pendant la remontée : SVG calé sur le canvas
+    const k = slabKey(u, reduced ? 2 : now);
+    const slabY = vh / 2 + (SLAB_Y - k.cy) * Math.exp(k.lz);
+    svg.style.visibility = slabY > -40 ? '' : 'hidden';
+    c = { z: Math.exp(k.lz), cx: k.cx, cy: k.cy };
+  } else {
+    svg.style.visibility = '';
+    keys[0] = slabKey(1, reduced ? 2 : now);
+    c = cameraAt(q);
   }
 
-  // Légende puis boutons (après un temps d'arrêt sur l'affiche)
-  finale.style.setProperty('--finale-top', `${Math.round(finalBox.bottom + 12)}px`);
-  finale.classList.toggle('show-caption', p >= 0.915);
-  finale.classList.toggle('show-cta', p >= 0.955);
+  // --- partie 2 : SVG ---
+  cam.setAttribute('transform', `matrix(${c.z.toFixed(5)} 0 0 ${c.z.toFixed(5)} ${(vw / 2 - c.cx * c.z).toFixed(2)} ${(vh / 2 - c.cy * c.z).toFixed(2)})`);
+  applyPalette(seg(q, 0.45, 0.56)); // les ocres de l'affiche arrivent avec la ville
+  city.update(q, now, c);
+  // Fin : Maria sort du bas de l'écran puis devient le robot
+  finaleFigure(q);
+  // musique : les machines, puis la ville
+  music.update(seg(p, PART1 - 0.05, PART1 + 0.05));
+  const xf = seg(p, PART1 - 0.03, PART1);
+
+  // --- objectif : vignettage, flou des bords, grain ---
+  const vSvg = 1 - seg(q, 0.44, 0.7) * 0.25;   // le vignettage reste marqué sur la ville
+  stage.style.setProperty('--vignette', lerp(0.95, vSvg, xf).toFixed(3));
+  stage.style.setProperty('--edge-blur', `${(lerp(2.6, 1.8, xf) * (1 - seg(q, 0.86, 0.92) * 0.6)).toFixed(2)}px`);
+  stage.style.setProperty('--grain', (lerp(0.5, 0.36, xf) - seg(q, 0.88, 0.93) * 0.12).toFixed(3));
+  stage.style.setProperty('--dark', '0');
+
+  // Textes lettrés : la phrase des figurants au-dessus de la tête (pause de la caméra),
+  // puis le texte incrusté dans le ciel une fois la ville construite (autre pause).
+  const crowd = p < PART1 ? seg(vOf(p), 0.924, 0.932) * (1 - seg(vOf(p), 0.982, 0.992)) : 0;
+  const recon = seg(q, 0.648, 0.656) * (1 - seg(q, 0.736, 0.746));
+  titles.update(crowd, recon, now, reduced);
+  // le titre de l'affiche apparaît en haut, en grand
+  const title = seg(q, 0.895, 0.925);
+  titleEl.style.opacity = title.toFixed(3);
+  titleEl.style.setProperty('--in', title.toFixed(3));
+
+  // Boutons incrustés en bas, au centre
+  finale.classList.toggle('show-caption', q >= 0.93);
+  finale.classList.toggle('show-cta', q >= 0.935);
   hint.classList.toggle('is-hidden', p > 0.008);
 
   let step = 0;
@@ -174,7 +280,7 @@ function render(force = false) {
 }
 
 // Mouvement réduit : 8 états fixes, fondu simple entre eux, rouages immobiles.
-const ANCHORS = [0.085, 0.17, 0.33, 0.52, 0.655, 0.82, 0.93, 1];
+const ANCHORS = [0.03, 0.15, 0.3, 0.44, 0.52, 0.57, 0.66, 0.78, 0.9, 1].map(fromOld);
 function anchorFor(p) { return ANCHORS[Math.min(ANCHORS.length - 1, Math.floor(p * ANCHORS.length))]; }
 
 let switching = false;
@@ -191,34 +297,39 @@ function renderReduced() {
   }, 200);
 }
 
-let running = false, visible = true;
+let running = false, visible = true, scrollSpeed = 0, lastScrollP = 0;
 function frame() {
   if (!running) return;
   const now = performance.now() / 1000;
   const dt = Math.min(0.05, now - lastTime);
   lastTime = now;
   progress = storyProgress();
-  // Sans défilement, les rouages tournent très lentement ; c'est le scroll qui
-  // les entraîne (élan amorti pour éviter les à-coups de la molette).
-  const idle = seg(progress, 0.004, 0.04) * IDLE_SPEED;
-  pending += (progress - lastP) * SCROLL_DRIVE;
+  // caméra amortie : mouvements fluides, sans à-coups de molette
+  smoothP += (progress - smoothP) * (1 - Math.exp(-dt * 4.2));
+  if (Math.abs(progress - smoothP) < 1e-5) smoothP = progress;
+  // Le rouage héros tourne en continu une fois le trou passé ; le scroll l'entraîne en plus
+  // (élan amorti pour éviter les à-coups de la molette).
+  // (immobile tant que l'intertitre est visible dans l'ajour du rouage héros)
+  const drive = smoothP >= PART1 ? 1 : seg(vOf(smoothP), 0.28, 0.33);   // les rouages s'activent pendant la pause sur les engrenages
+  const idle = drive * IDLE_SPEED;
+  pending += (progress - lastP) * SCROLL_DRIVE * drive;
   lastP = progress;
   const step = pending * Math.min(1, dt * 5);
   pending -= step;
+  const prev = alpha;
   alpha += dt * idle + step;
+  omega += ((alpha - prev) / Math.max(dt, 1e-3) - omega) * Math.min(1, dt * 6);
+  // bruitage : cliquetis des engrenages quand on fait défiler la salle des machines
+  scrollSpeed += (Math.abs(progress - lastScrollP) / Math.max(dt, 1e-3) - scrollSpeed) * Math.min(1, dt * 8);
+  lastScrollP = progress;
+  const gearZone = smoothP < PART1 ? seg(vOf(smoothP), 0.1, 0.14) * (1 - seg(vOf(smoothP), 0.5, 0.56)) : 0;
+  music.gears(Math.min(1, scrollSpeed * 25) * gearZone, dt);
   render();
   requestAnimationFrame(frame);
 }
-// Grain de vieux film (vidéo en boucle, désactivé en mouvement réduit)
-const film = document.getElementById('film-grain');
-function filmPlay(on) {
-  if (!film) return;
-  if (on && !reduced) { const pr = film.play(); if (pr) pr.catch(() => {}); }
-  else film.pause();
-}
 
-function start() { if (!running && !reduced && visible) { running = true; lastTime = performance.now() / 1000; lastP = storyProgress(); requestAnimationFrame(frame); } filmPlay(visible && !document.hidden); }
-function stop() { running = false; filmPlay(false); }
+function start() { if (!running && !reduced && visible) { running = true; lastTime = performance.now() / 1000; lastP = storyProgress(); smoothP = lastP; requestAnimationFrame(frame); } }
+function stop() { running = false; }
 
 function onScroll() {
   progress = storyProgress();
@@ -229,8 +340,8 @@ function setMode() {
   reduced = reduceMQ.matches;
   stop();
   computeKeys();
-  progress = storyProgress();
-  if (reduced) { alpha = 0.6; mech.update(alpha); workers.update(alpha); render(true); }
+  progress = smoothP = storyProgress();
+  if (reduced) { alpha = 0; omega = 0; render(true); }
   else start();
 }
 
@@ -238,7 +349,13 @@ window.addEventListener('scroll', onScroll, { passive: true });
 window.addEventListener('resize', () => { computeKeys(); render(true); });
 reduceMQ.addEventListener?.('change', setMode);
 document.addEventListener('visibilitychange', () => (document.hidden ? stop() : start()));
-new IntersectionObserver(([e]) => { visible = e.isIntersecting; visible ? start() : stop(); }).observe(story);
+// Hors du récit, la boucle s'arrête ; on fige d'abord l'image sur l'état exact du défilement
+// (sinon un saut rapide, touche Fin par exemple, laisserait l'affiche à mi-transition).
+new IntersectionObserver(([e]) => {
+  visible = e.isIntersecting;
+  if (visible) start();
+  else { stop(); progress = smoothP = lastP = storyProgress(); render(true); }
+}).observe(story);
 
 // Lien d'évitement et clavier : amener la fin du récit à l'écran.
 function goToEnd(focusEl) {
@@ -249,12 +366,15 @@ function goToEnd(focusEl) {
   const t0 = performance.now();
   const tryFocus = () => {
     if (finale.classList.contains('show-cta')) focusEl.focus({ preventScroll: true });
-    else if (performance.now() - t0 < 4000) setTimeout(tryFocus, 120);
+    else if (performance.now() - t0 < 6000) setTimeout(tryFocus, 120);
   };
   tryFocus();
 }
 document.querySelector('.skip-link').addEventListener('click', (e) => { e.preventDefault(); goToEnd(document.getElementById('open-booking')); });
-finale.addEventListener('focusin', () => { if (progress < 0.96) goToEnd(); });
+finale.addEventListener('focusin', () => { if (toQ(progress) < 0.94) goToEnd(); });
+
+// Hooks de vérification (captures automatiques) : aucun effet en usage normal.
+window.__metropolis = { setProgress(p) { smoothP = progress = p; render(true); }, toQ };
 
 setMode();
 render(true);

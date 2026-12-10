@@ -1,4 +1,4 @@
-// Maquette de réservation : fictive, n'envoie et n'enregistre rien.
+// Réservation : choix de la séance et du nombre de places, puis lien vers la billetterie.
 export function initBooking() {
   const dlg = document.getElementById('booking');
   const openBtn = document.getElementById('open-booking');
@@ -28,5 +28,4 @@ export function initBooking() {
     step1.hidden = true; step2.hidden = false;
     summary.focus();
   });
-  document.getElementById('booking-back').addEventListener('click', reset);
 }

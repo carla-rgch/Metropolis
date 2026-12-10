@@ -1,293 +1,196 @@
-// Calque « immeubles » : fondations issues de la machine, ville en trois profondeurs,
-// passerelles et circulation, quartiers luxueux, et les tours de premier plan
-// qui encadreront le robot. Les bâtiments « montent » depuis la dalle.
-import { el, r1, rng, rectPath, seg } from '../svg.js';
+// Calque « ville » : les bâtiments fournis (assets/ville/*.webp, détourés et teintés selon leur
+// profondeur par city/build.py), placés comme dans la composition de référence : la tour à
+// coupole au centre, derrière et plus haute que les autres ; les plus proches beaucoup plus gros
+// et plus sombres ; tous posés sur la dalle. Lumière pré-calculée (city/lights.py), floue comme
+// de la fumée : rayons derrière la coupole, projecteurs qui partent de plusieurs toits (jamais
+// devant), brume au sol. Les immeubles sortent de terre lourdement, par à-coups, en tremblant
+// dans un nuage de poussière : d'abord les plus proches, puis de plus en plus loin, la coupole en
+// dernier. Parallaxe entre les plans ; dans le cadrage final, la composition est exacte.
+import { el, r1, rng, seg } from '../svg.js';
+import { LAYERS, ORDER, BUILDINGS } from './city-layout.js';
 
 export const SLAB_Y = 3700;
-const FOUND_Y = 4085; // sommet de la machine
+export const CITY_FINAL = { cx: 1000, cy: 1040 };   // centre du cadrage final (la parallaxe y est nulle)
+const HAZE = 'rgb(238,196,116)';
+const DOME = { x: 1000, y: 250 };                    // sommet de la coupole : source des rayons
 
-/** Courbe d'arcades (aqueduc, écho de l'affiche) : sous-chemins à évider. */
-function arches(x, y, w, n, h) {
-  const aw = w / n;
-  let d = '';
-  for (let i = 0; i < n; i++) {
-    const ax = x + i * aw + aw * 0.18, bw = aw * 0.64, r = bw / 2;
-    d += `M${r1(ax)} ${r1(y + h)}V${r1(y + r)}A${r1(r)} ${r1(r)} 0 0 1 ${r1(ax + bw)} ${r1(y + r)}V${r1(y + h)}Z`;
-  }
-  return d;
-}
 
-function trees(parent, x0, x1, y, rand, tone = 3) {
-  let d = '';
-  for (let x = x0 + 10; x < x1 - 10; x += 16 + rand() * 10) {
-    const r = 9 + rand() * 9;
-    d += `M${r1(x - r)} ${r1(y)}a${r1(r)} ${r1(r)} 0 0 1 ${r1(2 * r)} 0z`;
-    d += `M${r1(x - r * 0.6)} ${r1(y - r * 0.7)}a${r1(r * 0.6)} ${r1(r * 0.6)} 0 1 1 ${r1(r * 1.2)} 0a${r1(r * 0.6)} ${r1(r * 0.6)} 0 1 1 ${r1(-r * 1.2)} 0z`;
-  }
-  el('path', { d, cls: `f${tone}` }, parent);
-  el('path', { d: rectPath(x0, y - 2, x1 - x0, 6), cls: 'f2' }, parent);
-}
-
-function balustrade(parent, x0, x1, y) {
-  let d = rectPath(x0, y - 16, x1 - x0, 4);
-  for (let x = x0 + 4; x < x1 - 4; x += 9) d += rectPath(x, y - 13, 3, 13);
-  el('path', { d, cls: 'f4', opacity: 0.85 }, parent);
-}
-
-/**
- * Dessine un bâtiment dans `parent` (groupe qui sera translaté pour la montée).
- * b: { x, w, top, style, tone, win, lit, edge }
- */
-function building(parent, b, rand) {
-  const H = SLAB_Y - b.top;
-  const t = b.tone ?? 1;
-  const g = el('g', {}, parent);
-  const win = b.win || 'winGrid';
-  const edge = b.edge ?? 4;
-  const lineW = b.lineW ?? 3;
-
-  const face = (x, y, w, h, opts = {}) => {
-    el('rect', { x: r1(x), y: r1(y), width: r1(w), height: r1(h), cls: `f${opts.tone ?? t} s0`, 'stroke-width': lineW }, g);
-    if (opts.win !== false) el('rect', { x: r1(x + 6), y: r1(y + 14), width: r1(Math.max(0, w - 12)), height: r1(Math.max(0, h - 14)), fill: `url(#${opts.win || win})`, opacity: opts.winOp ?? 1 }, g);
-    el('rect', { x: r1(x + w * 0.7), y: r1(y), width: r1(w * 0.3), height: r1(h), fill: 'url(#sideShade)' }, g);
-    el('rect', { x: r1(x + 1.5), y: r1(y), width: 2.6, height: r1(h), cls: `f${edge}`, opacity: 0.75 }, g);
-  };
-
-  switch (b.style) {
-    case 'setback': {
-      const tiers = 3 + Math.floor(rand() * 2);
-      let y = b.top + H, w = b.w, x = b.x;
-      const tierH = (H * 0.55) / tiers;
-      for (let i = 0; i < tiers; i++) {
-        const h = i === 0 ? H * 0.45 + tierH : tierH;
-        face(x, y - h, w, h);
-        el('rect', { x: r1(x - 5), y: r1(y - h - 6), width: r1(w + 10), height: 10, cls: `f${Math.min(5, t + 2)} s0`, 'stroke-width': 2 }, g);
-        y -= h; x += w * 0.12; w *= 0.76;
-      }
-      el('path', { d: `M${r1(x)} ${r1(y)}L${r1(x + w / 2)} ${r1(y - w * 1.4)}L${r1(x + w)} ${r1(y)}Z`, cls: `f${Math.min(5, t + 1)} s0`, 'stroke-width': 2 }, g);
-      break;
-    }
-    case 'ribbed': {
-      face(b.x, b.top, b.w, H, { win: false });
-      el('rect', { x: b.x, y: b.top, width: b.w, height: H, fill: 'url(#ribs)' }, g);
-      const c = b.w * 0.18;
-      el('path', { d: `M${r1(b.x)} ${r1(b.top)}h${r1(b.w)}l${r1(-c)} ${r1(-c)}h${r1(-(b.w - 2 * c))}z` +
-        `M${r1(b.x + c)} ${r1(b.top - c)}h${r1(b.w - 2 * c)}l${r1(-c * 0.8)} ${r1(-c)}h${r1(-(b.w - 3.6 * c))}z`, cls: `f${Math.min(5, t + 1)} s0`, 'stroke-width': 2 }, g);
-      el('rect', { x: r1(b.x + b.w / 2 - 2), y: r1(b.top - c * 2 - 90), width: 4, height: 90, cls: `f${edge}` }, g);
-      break;
-    }
-    case 'round': {
-      el('rect', { x: b.x, y: b.top, width: b.w, height: H, fill: 'url(#cylShade)', cls: 's0', 'stroke-width': lineW }, g);
-      let d = '';
-      for (let y = b.top + 30; y < SLAB_Y; y += 34) d += rectPath(b.x + 4, y, b.w - 8, 9);
-      el('path', { d, cls: b.lit ? 'f4' : 'f0', opacity: b.lit ? 0.55 : 0.55 }, g);
-      el('path', { d: `M${r1(b.x)} ${r1(b.top)}a${r1(b.w / 2)} ${r1(b.w * 0.42)} 0 0 1 ${r1(b.w)} 0z`, fill: 'url(#cylShade)', cls: 's0', 'stroke-width': 2 }, g);
-      el('rect', { x: r1(b.x + b.w / 2 - 3), y: r1(b.top - b.w * 0.42 - 50), width: 6, height: 52, cls: 'f4' }, g);
-      break;
-    }
-    case 'prism': { // tour centrale de l'affiche : prisme à pointe biseautée
-      const w = b.w, x = b.x;
-      el('path', { d: `M${r1(x)} ${SLAB_Y}V${r1(b.top)}L${r1(x + w * 0.5)} ${r1(b.top - w * 0.45)}L${r1(x + w)} ${r1(b.top)}V${SLAB_Y}Z`, cls: `f${t} s0`, 'stroke-width': lineW }, g);
-      el('path', { d: `M${r1(x + w * 0.5)} ${r1(b.top - w * 0.45)}L${r1(x + w * 0.5)} ${SLAB_Y}L${r1(x + w)} ${SLAB_Y}V${r1(b.top)}Z`, cls: 'f0', opacity: 0.35 }, g);
-      el('path', { d: `M${r1(x + 3)} ${SLAB_Y}V${r1(b.top)}L${r1(x + w * 0.5)} ${r1(b.top - w * 0.45)}`, fill: 'none', cls: `s${edge}`, 'stroke-width': 4, opacity: 0.8 }, g);
-      el('rect', { x: r1(x + w * 0.1), y: r1(b.top + 40), width: r1(w * 0.35), height: r1(H - 40), fill: 'url(#winStrip)', opacity: 0.5 }, g);
-      break;
-    }
-    case 'aqueduct': {
-      const d = rectPath(b.x, b.top, b.w, H) + arches(b.x, b.top + 90, b.w, b.n || 3, H - 90);
-      el('path', { d, 'fill-rule': 'evenodd', cls: `f${t} s0`, 'stroke-width': lineW }, g);
-      el('rect', { x: r1(b.x + 2), y: r1(b.top), width: 3, height: r1(H), cls: `f${edge}`, opacity: 0.75 }, g);
-      el('rect', { x: r1(b.x - 8), y: r1(b.top - 10), width: r1(b.w + 16), height: 16, cls: `f${Math.min(5, t + 2)} s0`, 'stroke-width': 2 }, g);
-      break;
-    }
-    case 'dome': {
-      const drumTop = b.top;
-      face(b.x, drumTop, b.w, H, { win: 'winArch', tone: t });
-      const cx = b.x + b.w / 2, r = b.w * 0.42;
-      el('rect', { x: r1(b.x - 10), y: r1(drumTop - 14), width: r1(b.w + 20), height: 18, cls: 'f4 s0', 'stroke-width': 2 }, g);
-      el('path', { d: `M${r1(cx - r)} ${r1(drumTop - 14)}A${r1(r)} ${r1(r * 1.1)} 0 0 1 ${r1(cx + r)} ${r1(drumTop - 14)}Z`, cls: 'f4 s0', 'stroke-width': 3 }, g);
-      let ribs = '';
-      for (let i = 1; i < 8; i++) {
-        const k = -1 + (2 * i) / 8;
-        ribs += `M${r1(cx + k * r)} ${r1(drumTop - 14)}Q${r1(cx + k * r * 0.55)} ${r1(drumTop - 14 - r * 0.95)} ${r1(cx)} ${r1(drumTop - 14 - r * 1.1)}`;
-      }
-      el('path', { d: ribs, fill: 'none', cls: 's2', 'stroke-width': 2.4 }, g);
-      el('rect', { x: r1(cx - r * 0.14), y: r1(drumTop - 14 - r * 1.1 - r * 0.4), width: r1(r * 0.28), height: r1(r * 0.42), cls: 'f5 s0', 'stroke-width': 2 }, g);
-      el('path', { d: `M${r1(cx - r * 0.1)} ${r1(drumTop - 14 - r * 1.5)}L${r1(cx)} ${r1(drumTop - r * 2.1)}L${r1(cx + r * 0.1)} ${r1(drumTop - 14 - r * 1.5)}Z`, cls: 'f5' }, g);
-      break;
-    }
-    case 'terraces': {
-      let y = SLAB_Y, w = b.w, x = b.x;
-      const n = 3, total = H;
-      for (let i = 0; i < n; i++) {
-        const h = i === 0 ? total * 0.6 : total * 0.2;
-        face(x, y - h, w, h, { win: i === 0 ? win : 'winLit' });
-        trees(g, x, x + w, y - h, rand, 3);
-        balustrade(g, x, x + w, y - h);
-        y -= h; x += w * 0.14; w *= 0.72;
-      }
-      if (!b.flat) el('path', { d: `M${r1(x + w * 0.3)} ${r1(y)}h${r1(w * 0.4)}l${r1(-w * 0.2)} ${r1(-w * 1.2)}z`, cls: 'f5 s0', 'stroke-width': 2 }, g);
-      break;
-    }
-    case 'spire': {
-      face(b.x, b.top, b.w, H, { win: 'winLit' });
-      const cx = b.x + b.w / 2;
-      for (let i = 0; i < 4; i++) {
-        const w = b.w * (0.8 - i * 0.17), y = b.top - (i + 1) * 46;
-        el('rect', { x: r1(cx - w / 2), y: r1(y), width: r1(w), height: 46, cls: `f${i % 2 ? 4 : 2} s0`, 'stroke-width': 2 }, g);
-      }
-      el('path', { d: `M${r1(cx - 10)} ${r1(b.top - 184)}L${r1(cx)} ${r1(b.top - 420)}L${r1(cx + 10)} ${r1(b.top - 184)}Z`, cls: 'f5 s0', 'stroke-width': 1.5 }, g);
-      break;
-    }
-    default: { // 'block'
-      face(b.x, b.top, b.w, H, { winOp: b.winOp });
-      el('rect', { x: r1(b.x - 6), y: r1(b.top - 10), width: r1(b.w + 12), height: 14, cls: `f${Math.min(5, t + 2)} s0`, 'stroke-width': 2 }, g);
-      if (rand() > 0.5) el('rect', { x: r1(b.x + b.w * 0.3), y: r1(b.top - 60), width: r1(b.w * 0.4), height: 50, cls: `f${t} s0`, 'stroke-width': 2 }, g);
-    }
-  }
-  return g;
-}
-
-export function buildCity(world, defs) {
+export function buildCity(world, defs, base = 'assets/ville/') {
   const rand = rng(1927);
-  const back = el('g', { id: 'layer-city' }, world);
-  const items = []; // { g, h, a, b, last }
+  // rien de la ville (ni sa brume) ne passe sous la dalle : en dessous, c'est la salle des machines
+  const ground = el('clipPath', { id: 'groundClip', clipPathUnits: 'userSpaceOnUse' }, defs);
+  el('rect', { x: -9000, y: -9000, width: 20000, height: 9000 + SLAB_Y }, ground);
+  const back = el('g', { id: 'layer-city', 'clip-path': 'url(#groundClip)' }, world);
+  const items = [];   // { g, a, b, h, last }
+  const bands = [];   // { g, f, vy }
 
-  const add = (parent, b, a, span = 0.05) => {
-    const g = building(parent, b, rand);
-    const h = SLAB_Y - b.top + 700; // marge pour flèches et couronnes
-    items.push({ g, h, a, b: a + span, last: -1 });
+  const img = (parent, name, x, y, w, h, extra = {}) => el('image', { href: base + name, x, y, width: w, height: h, preserveAspectRatio: 'none', ...extra }, parent);
+  // projecteurs : depuis des toits de plans lointains, toujours derrière les immeubles de leur plan
+  // s : taille (perspective) ; les plus grands partent du sol, devant les immeubles du fond, et
+  // éclairent leurs façades (lueur au pied du faisceau)
+  const SPOTS = [
+    { band: 'far', x: -230, y: 1050, a: -14, amp: 16, ph: 0, s: 0.5 }, { band: 'far', x: 2250, y: 1090, a: 12, amp: 18, ph: 2.1, s: 0.45 },
+    { band: 'far', x: -2600, y: 1270, a: -24, amp: 12, ph: 4.2, s: 0.5 }, { band: 'far', x: 4500, y: 1230, a: 22, amp: 14, ph: 1.3, s: 0.45 },
+    { band: 'mid', x: 2330, y: 1200, a: 18, amp: 14, ph: 3.3, s: 0.9 }, { band: 'mid', x: -1500, y: 1250, a: -20, amp: 15, ph: 5.2, s: 0.9 },
+    { band: 'near', x: -150, y: SLAB_Y, a: -10, amp: 9, ph: 0.7, s: 2.2, pool: 1 }, { band: 'near', x: 2150, y: SLAB_Y, a: 12, amp: 10, ph: 2.6, s: 2.2, pool: 1 },
+    { band: 'nearest', x: -2100, y: SLAB_Y, a: -18, amp: 8, ph: 4.4, s: 3, pool: 1 }, { band: 'nearest', x: 4100, y: SLAB_Y, a: 20, amp: 8, ph: 1.9, s: 3, pool: 1 },
+  ];
+  const spots = [];
+  // viaducs : d'un immeuble à l'autre (tablier étiré entre x0 et x1, à la hauteur y), train qui roule
+  // toujours derrière les immeubles qu'ils relient (plan plus lointain) : on ne voit le train que
+  // dans les trouées, comme s'il passait derrière ; à l'échelle des immeubles
+  const VIADUCTS = [
+    { id: 'v1', band: 'far', x0: -1500, x1: -620, y: 2000, k: 0.55, sp: -240, at: 0.6 },
+    { id: 'v2', band: 'far', x0: 2620, x1: 3300, y: 1900, k: 0.55, sp: -260, at: 0.6 },
+    { id: 'v3', band: 'back', x0: 60, x1: 1960, y: 1520, k: 0.7, sp: -300, at: 0.6 },   // de mid2 à mid3 : les deux bouts cachés
+  ];
+  const viaducts = [];
+  let rays = null, halo = null;
+
+  // --- Plans de profondeur ---
+  const band = (id, f, vy) => {
+    const g = el('g', { id }, back);
+    bands.push({ g, f, vy });
     return g;
   };
-
-  // --- Faisceaux de lumière (rayons de l'affiche) ---
-  const beams = el('g', { id: 'beams', opacity: 0 }, back);
-  const S = { x: 1000, y: 250 };
-  for (let i = 0; i < 15; i++) {
-    const a = (12 + i * 11 + (i % 3) * 2.5) * Math.PI / 180;
-    const w = (2.2 + (i % 4) * 1.1) * Math.PI / 180;
-    const L = 4200;
-    el('path', {
-      d: `M${S.x} ${S.y}L${r1(S.x + Math.cos(a - w) * L)} ${r1(S.y + Math.sin(a - w) * L)}L${r1(S.x + Math.cos(a + w) * L)} ${r1(S.y + Math.sin(a + w) * L)}Z`,
-      fill: 'url(#beamGrad)',
-    }, beams);
-  }
-
-  // --- Ligne d'horizon lointaine (brume) ---
-  const far = el('g', { id: 'city-far', opacity: 0.62 }, back);
-  for (let x = -5600; x < 7600;) {
-    const w = 120 + rand() * 220;
-    const dc = Math.abs(x + w / 2 - 1000);
-    const top = 300 + rand() * 1500 + Math.min(1, dc / 5000) * 700;
-    add(far, { x, w, top, style: rand() > 0.55 ? 'ribbed' : (rand() > 0.5 ? 'setback' : 'block'), tone: 2, win: 'winLit', edge: 4, lineW: 2, winOp: 0.35 }, 0.47 + rand() * 0.07, 0.06);
-    x += w + 10 + rand() * 80;
-  }
-
-  // --- Ville intermédiaire ---
-  const mid = el('g', { id: 'city-mid' }, back);
-  for (let x = -5400; x < 7400;) {
-    const w = 170 + rand() * 230;
-    const cx = x + w / 2;
-    const bump = Math.exp(-(((cx - 1000) / 2600) ** 2));
-    const top = 3000 - bump * 1300 - rand() * 600;
-    const styles = ['block', 'block', 'setback', 'ribbed', 'round'];
-    const style = styles[Math.floor(rand() * styles.length)];
-    const near = Math.min(1, Math.abs(cx - 1000) / 4000);
-    add(mid, { x, w, top, style, tone: 1, win: rand() > 0.6 ? 'winStrip' : 'winGrid', edge: 3, lit: top < 2200 }, 0.405 + near * 0.06 + rand() * 0.03, 0.05);
-    x += w + 30 + rand() * 120;
-  }
-
-  // Tours qui font écho à la composition de l'affiche (derrière le robot)
-  const echo = el('g', { id: 'city-poster-echo' }, back);
-  add(echo, { x: 790, w: 110, top: 700, style: 'ribbed', tone: 1, edge: 4 }, 0.53, 0.07);
-  add(echo, { x: 1172, w: 92, top: 690, style: 'block', tone: 1, edge: 4, win: 'winStrip' }, 0.53, 0.07);
-  add(echo, { x: 1255, w: 150, top: 760, style: 'aqueduct', n: 2, tone: 1, edge: 4 }, 0.535, 0.07);
-  add(echo, { x: 915, w: 170, top: 610, style: 'prism', tone: 1, edge: 4 }, 0.54, 0.07);
-
-  // --- Passerelles et circulation ---
-  const bridges = el('g', { id: 'bridges', opacity: 0 }, back);
-  const cars = [];
-  const spans = [
-    [-1400, 380, 3330], [1620, 3600, 3240], [-600, 2700, 2930], [-2200, 300, 2620],
-    [1500, 4200, 2560], [-300, 2400, 2240], [-1500, 900, 1960], [1300, 2900, 1880],
-  ];
-  for (const [x0, x1, y] of spans) {
-    let truss = `M${x0} ${y + 26}`;
-    for (let x = x0; x < x1; x += 60) truss += `L${x + 30} ${y + 58}L${x + 60} ${y + 26}`;
-    el('path', { d: truss, fill: 'none', cls: 's1', 'stroke-width': 4 }, bridges);
-    el('rect', { x: x0, y, width: x1 - x0, height: 26, cls: 'f1 s0', 'stroke-width': 3 }, bridges);
-    el('rect', { x: x0, y: y - 4, width: x1 - x0, height: 4, cls: 'f4', opacity: 0.7 }, bridges);
-    const n = Math.max(3, Math.round((x1 - x0) / 420));
-    for (let i = 0; i < n; i++) {
-      const c = el('rect', { y: y - 15, width: 34, height: 11, rx: 4, cls: rand() > 0.5 ? 'f3' : 'f2' }, bridges);
-      cars.push({ c, x0, x1, off: rand(), sp: (rand() > 0.5 ? 1 : -1) * (60 + rand() * 60) });
+  // d'abord le premier plan (le plus sombre), puis de plus en plus loin ; la coupole en tout dernier
+  const timing = { nearest: [0.447, 0.505], near: [0.47, 0.53], mid: [0.5, 0.57], far: [0.535, 0.6], back: [0.55, 0.6] };
+  let zep = null;
+  for (const id of ORDER) {
+    const L = LAYERS[id];
+    const g = band(`city-${id}`, L.f, L.vy);
+    // les immeubles sortent du sol de leur plan : rien n'apparaît sous leur pied
+    const clip = el('clipPath', { id: `clip-${id}`, clipPathUnits: 'userSpaceOnUse' }, defs);
+    el('rect', { x: -9000, y: -9000, width: 20000, height: 9000 + L.base + 2 }, clip);
+    if (id === 'back') {
+      rays = el('g', { opacity: 0 }, g);
+      img(rays, 'rayons.webp', DOME.x - 4400, DOME.y + 350 - 4950, 8800, 4950);
+      halo = img(g, 'halo.webp', DOME.x - 1000, DOME.y + 80 - 1000, 2000, 2000, { opacity: 0 });
+    }
+    for (const sp of SPOTS.filter((x) => x.band === id)) {
+      const sg = el('g', { opacity: 0 }, g);
+      img(sg, 'projecteur.webp', -520 * sp.s, -5600 * sp.s, 1040 * sp.s, 5600 * sp.s);
+      // lueur sur les façades autour du pied du faisceau
+      const pool = sp.pool ? img(g, 'halo.webp', sp.x - 1500 * sp.s, sp.y - 1900 * sp.s, 3000 * sp.s, 2600 * sp.s, { opacity: 0 }) : null;
+      spots.push({ ...sp, g: sg, pool });
+    }
+    const inner = el('g', { 'clip-path': `url(#clip-${id})` }, g);
+    for (const b of BUILDINGS.filter((x) => x.layer === id)) {
+      const w = el('g', { style: 'visibility:hidden' }, inner);
+      img(w, b.id + '.webp', b.x, b.y, b.w, b.h);
+      // volutes de poussière soulevées au pied (comme de la fumée)
+      const puffs = [0, 1, 2, 3, 4, 5].map((k) => {
+        const sz = b.w * (1.0 + 0.45 * rand());
+        const p = img(inner, 'poussiere.webp', -sz / 2, -sz / 2, sz, sz, { opacity: 0, style: 'display:none' });
+        return { el: p, x: b.x + b.w * (-0.1 + 1.2 * (k + rand() * 0.5) / 6), sz, k };
+      });
+      const [t0, t1] = b.id === 'dome' ? [0.578, 0.636] : timing[id];
+      const a = b.id === 'dome' ? t0 : t0 + rand() * (t1 - t0 - 0.04);
+      items.push({ g: w, puffs, dust: false, base: L.base, layer: id, cx: b.x + b.w / 2, a, b: b.id === 'dome' ? t1 : a + 0.035 + rand() * 0.012, h: b.h, ph: rand() * 6, last: -1 });
+    }
+    // voies ferrées aériennes d'un immeuble à l'autre, avec leur train
+    for (const v of VIADUCTS.filter((x) => x.band === id)) {
+      const vg = el('g', { opacity: 0 }, g);
+      const cp = el('clipPath', { id: `vclip-${v.id}`, clipPathUnits: 'userSpaceOnUse' }, defs);
+      el('rect', { x: v.x0, y: v.y - 400, width: v.x1 - v.x0, height: 600 }, cp);
+      const th = 107 * v.k, dh = 84 * v.k;
+      const train = el('g', { 'clip-path': `url(#vclip-${v.id})` }, vg);
+      const tint = id === 'back' ? 'mid' : id;
+      const tr = img(train, `train-${tint}.webp`, 0, v.y - th + 4 * v.k, 1600 * v.k, th);
+      img(vg, `viaduc-${tint}.webp`, v.x0, v.y, v.x1 - v.x0, dh);
+      viaducts.push({ ...v, g: vg, tr, L: 1600 * v.k });
+    }
+    // brume au ras du sol, devant les plans lointains (ils touchent bien la dalle)
+    if (id === 'far' || id === 'back') {
+      const hz = el('linearGradient', { id: `haze-${id}`, gradientUnits: 'userSpaceOnUse', x1: 0, y1: 2500, x2: 0, y2: SLAB_Y }, defs);
+      el('stop', { offset: 0, 'stop-color': HAZE, 'stop-opacity': 0 }, hz);
+      el('stop', { offset: 1, 'stop-color': HAZE, 'stop-opacity': id === 'far' ? 0.5 : 0.3 }, hz);
+      el('rect', { x: -9000, y: 2500, width: 20000, height: SLAB_Y - 2500, fill: `url(#haze-${id})` }, g);
+    }
+    if (id === 'far') {
+      // dirigeable, entre les tours lointaines et la coupole
+      const air = band('airship', 0.5, 0.3);
+      zep = el('g', { opacity: 0 }, air);
+      img(zep, 'dirigeable.webp', -600, -120, 1200, 239, { transform: 'scale(-1 1)' });   // le nez vers l'avant (il va vers la droite)
+    }
+    if (id === 'mid') {
+      // la lumière monte d'en bas, entre les tours proches
+      const gl = el('radialGradient', { id: 'cityGlow', gradientUnits: 'userSpaceOnUse', cx: 1000, cy: 2900, r: 2600 }, defs);
+      el('stop', { offset: 0, 'stop-color': '#ffe3a6', 'stop-opacity': 0.55 }, gl);
+      el('stop', { offset: 1, 'stop-color': '#ffe3a6', 'stop-opacity': 0 }, gl);
+      el('rect', { x: -2000, y: 300, width: 6000, height: 3400, fill: 'url(#cityGlow)' }, g);
     }
   }
 
-  // --- Quartiers luxueux (jardins suspendus, coupoles dorées) ---
-  const lux = el('g', { id: 'city-luxury' }, back);
-  add(lux, { x: -1180, w: 420, top: 2150, style: 'dome', tone: 2, edge: 5 }, 0.5, 0.06);
-  add(lux, { x: -560, w: 420, top: 1760, style: 'terraces', tone: 2, edge: 5, win: 'winLit' }, 0.5, 0.06);
-  add(lux, { x: 80, w: 380, top: 1880, style: 'dome', tone: 2, edge: 5 }, 0.51, 0.06);
-  add(lux, { x: 1640, w: 160, top: 1500, style: 'spire', tone: 2, edge: 5 }, 0.52, 0.06);
-  add(lux, { x: 1860, w: 440, top: 1820, style: 'terraces', tone: 2, edge: 5, win: 'winLit' }, 0.51, 0.06);
-  add(lux, { x: 2420, w: 400, top: 2060, style: 'dome', tone: 2, edge: 5 }, 0.5, 0.06);
-  add(lux, { x: 2950, w: 180, top: 1700, style: 'spire', tone: 2, edge: 5 }, 0.52, 0.06);
-  add(lux, { x: -1600, w: 170, top: 1640, style: 'spire', tone: 2, edge: 5 }, 0.52, 0.06);
-
-  // --- Fondations : les tuyaux de la machine montent jusqu'à la dalle ---
+  // --- La route qui sépare la ville de la salle des machines (image fournie, répétée) ---
   const found = el('g', { id: 'foundations' }, world);
-  el('rect', { x: -8000, y: SLAB_Y, width: 18000, height: FOUND_Y - SLAB_Y, cls: 'f0' }, found);
-  const pillars = [];
-  for (let x = -5600; x <= 7600; x += 240) pillars.push(x);
-  const pillarEls = pillars.map((x, i) => {
-    const w = (i % 3 === 0) ? 46 : 32;
-    return el('rect', { x: x - w / 2, y: FOUND_Y, width: w, height: 0, fill: 'url(#cylShade)', cls: 's0', 'stroke-width': 2 }, found);
-  });
-  const archRow = el('path', { d: rectPath(-8000, SLAB_Y + 40, 18000, 150) + (() => { let d = ''; for (let x = -8000; x < 10000; x += 240) d += `M${x + 30} ${SLAB_Y + 190}V${SLAB_Y + 120}A90 70 0 0 1 ${x + 210} ${SLAB_Y + 120}V${SLAB_Y + 190}Z`; return d; })(), 'fill-rule': 'evenodd', cls: 'f1 s0', 'stroke-width': 3, opacity: 0 }, found);
-  const slab = el('g', { opacity: 0 }, found);
-  el('rect', { x: -8000, y: SLAB_Y - 6, width: 18000, height: 46, cls: 'f2 s0', 'stroke-width': 4 }, slab);
-  el('rect', { x: -8000, y: SLAB_Y - 6, width: 18000, height: 5, cls: 'f4', opacity: 0.7 }, slab);
+  const RW = 2400, RH = 344 * 1.15;
+  for (let x = -9600; x < 11000; x += RW - 1) img(found, 'route.webp', x, SLAB_Y - 6, RW, RH);
+  // lueur de la ville au-dessus de la dalle (on la devine avant qu'elle ne surgisse)
+  el('rect', { x: -8000, y: SLAB_Y - 700, width: 18000, height: 700, fill: 'url(#slabGlow)' }, found);
 
-  // --- Premier plan : tours qui encadrent le robot (dessinées devant l'affiche) ---
   const front = el('g', { id: 'layer-city-front' });
-  const clip = el('clipPath', { id: 'frontClip' }, defs);
-  el('rect', { x: -8000, y: -4000, width: 18000, height: SLAB_Y + 4000 }, clip);
-  front.setAttribute('clip-path', 'url(#frontClip)');
-  add(front, { x: 420, w: 340, top: 640, style: 'ribbed', tone: 1, edge: 4, lineW: 4 }, 0.55, 0.07);
-  add(front, { x: 1250, w: 330, top: 700, style: 'aqueduct', n: 3, tone: 1, edge: 4, lineW: 4 }, 0.555, 0.07);
-  add(front, { x: 640, w: 720, top: 1430, style: 'terraces', flat: true, tone: 1, edge: 4, win: 'winLit', lineW: 4 }, 0.56, 0.07);
-
-  return {
+  const api = {
     back, front,
-    update(p, time) {
+    onRise: null,   // (plan, x) : un immeuble commence à sortir de terre (bruitage)
+    update(q, time, cam) {
       for (const it of items) {
-        const g = seg(p, it.a, it.b);
-        if (g === it.last) continue;
-        it.last = g;
-        it.g.setAttribute('transform', g >= 1 ? '' : `translate(0 ${r1((1 - g) * it.h)})`);
-        it.g.style.visibility = g <= 0 ? 'hidden' : '';
-      }
-      // les tours de premier plan s'effacent quand l'affiche se révèle
-      front.setAttribute('opacity', (1 - seg(p, 0.845, 0.885)).toFixed(3));
-      front.style.visibility = p > 0.886 ? 'hidden' : '';
-      // fondations
-      const fg = seg(p, 0.38, 0.45);
-      pillarEls.forEach((r) => {
-        r.setAttribute('y', r1(FOUND_Y - fg * (FOUND_Y - SLAB_Y)));
-        r.setAttribute('height', r1(fg * (FOUND_Y - SLAB_Y)));
-      });
-      archRow.setAttribute('opacity', seg(p, 0.42, 0.46).toFixed(3));
-      slab.setAttribute('opacity', seg(p, 0.43, 0.46).toFixed(3));
-      bridges.setAttribute('opacity', seg(p, 0.5, 0.56).toFixed(3));
-      beams.setAttribute('opacity', (seg(p, 0.5, 0.74) * 0.95).toFixed(3));
-      if (p > 0.48 && p < 0.86) {
-        for (const c of cars) {
-          const L = c.x1 - c.x0 - 34;
-          let u = ((c.off * L + time * c.sp) % L + L) % L;
-          c.c.setAttribute('x', r1(c.x0 + u));
+        const g = seg(q, it.a, it.b, true);
+        // poussière : présente pendant la sortie de terre et un peu après, puis se dissipe
+        const env = g <= 0 ? 0 : g < 1 ? Math.min(1, g * 5) : Math.max(0, 1 - (q - it.b) * 25);
+        if (g !== it.last) {
+          if (it.last <= 0 && g > 0 && it.last !== -1 && api.onRise) api.onRise(it.layer, it.cx);
+          it.last = g;
+          // lourd : par à-coups (vitesse jamais nulle, mais quatre efforts)
+          const k = g >= 1 ? 1 : g - Math.sin(g * Math.PI * 8) / (Math.PI * 8) * 0.85;
+          it.g.setAttribute('transform', g >= 1 ? '' : `translate(0 ${r1((1 - k) * it.h)})`);
+          it.g.style.visibility = g <= 0 ? 'hidden' : '';
         }
+        if (env <= 0) {
+          if (it.dust) { for (const pf of it.puffs) pf.el.style.display = 'none'; it.dust = false; }
+          continue;
+        }
+        if (!it.dust) { for (const pf of it.puffs) pf.el.style.display = ''; it.dust = true; }
+        for (const pf of it.puffs) {
+          const ph = (time * 0.07 + pf.k / 6) % 1;
+          const sc = 0.8 + ph * 1.2;
+          pf.el.setAttribute('transform', `translate(${r1(pf.x + Math.sin(time * 0.3 + pf.k) * pf.sz * 0.12)} ${r1(it.base - pf.sz * 0.1 - ph * pf.sz * 0.45)}) scale(${sc.toFixed(3)})`);
+          pf.el.setAttribute('opacity', (env * 0.95 * Math.sin(Math.PI * Math.min(1, ph * 1.3)) ** 0.7).toFixed(3));
+        }
+      }
+      // parallaxe : nulle dans le cadrage final, la composition y est exacte
+      if (cam) {
+        for (const b of bands) {
+          // jamais vers le haut : le pied des immeubles reste sous la dalle (ils touchent toujours le sol)
+          const dx = (cam.cx - CITY_FINAL.cx) * (1 - b.f), dy = Math.max(0, (cam.cy - CITY_FINAL.cy) * (1 - b.f) * b.vy);
+          b.g.setAttribute('transform', `translate(${r1(dx)} ${r1(dy)})`);
+        }
+      }
+      // lumière : les rayons derrière la coupole, puis les projecteurs qui balaient le ciel
+      const lr = seg(q, 0.6, 0.7);
+      rays.setAttribute('opacity', (lr * 0.9).toFixed(3));
+      halo.setAttribute('opacity', (lr * 0.7).toFixed(3));
+      const sl = seg(q, 0.6, 0.72);
+      for (const sp of spots) {
+        sp.g.setAttribute('opacity', (sl * (sp.pool ? 0.55 : 0.8)).toFixed(3));
+        if (sp.pool) sp.pool.setAttribute('opacity', (sl * 0.45).toFixed(3));
+        if (sl > 0) sp.g.setAttribute('transform', `translate(${sp.x} ${sp.y}) rotate(${(sp.a + Math.sin(time * 0.18 + sp.ph) * sp.amp).toFixed(2)})`);
+      }
+      for (const v of viaducts) {
+        const o = seg(q, v.at, v.at + 0.025);
+        v.g.setAttribute('opacity', o.toFixed(3));
+        if (o > 0) {
+          const span = v.x1 - v.x0 + v.L, x = v.x1 - (((time * -v.sp) % (span + 800)) + (span + 800)) % (span + 800);
+          v.tr.setAttribute('x', r1(x));
+        }
+      }
+      const fly = seg(q, 0.52, 0.58) * (1 - seg(q, 0.78, 0.82));
+      zep.setAttribute('opacity', fly.toFixed(3));
+      if (fly > 0) {
+        const zx = ((time * 30) % 7600) - 3000;
+        zep.setAttribute('transform', `translate(${r1(zx)} ${r1(150 + Math.sin(time * 0.2) * 20)})`);
       }
     },
   };
+  return api;
 }
