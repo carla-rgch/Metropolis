@@ -115,8 +115,8 @@ a:hover { color: var(--poster-pale); }
 /* grain argentique fin, tout du long (discret : une petite texture qui saute de place 6 fois par seconde) */
 .js .grain {
   display: block; position: absolute; inset: -10%; pointer-events: none;
-  background: url("../assets/grain.png") repeat; background-size: 180px 180px;
-  mix-blend-mode: overlay; opacity: .17; animation: grain 1s steps(6) infinite;
+  background: url("../assets/grain-a.png") repeat; background-size: 180px 180px;
+  opacity: .2; animation: grain 1s steps(6) infinite;   /* mélange normal (moins coûteux qu'« overlay ») */
 }
 @keyframes grain {
   0% { transform: translate(0, 0); } 17% { transform: translate(-7%, 3%); } 33% { transform: translate(4%, -6%); }
@@ -241,8 +241,14 @@ a:hover { color: var(--poster-pale); }
   font: 600 .78rem/1.1 var(--font); letter-spacing: .14em; text-transform: uppercase; text-decoration: none;
   transition: background .2s, color .2s, border-color .2s;
 }
-.btn-primary { background: var(--poster-gold); color: var(--poster-ink); border: 1px solid var(--poster-gold); }
-.btn-primary:hover, .btn-primary:focus-visible { background: var(--poster-pale); border-color: var(--poster-pale); color: var(--poster-ink); }
+.btn-primary {
+  /* or de l'affiche, dégradé vertical ; même contour fin que « Découvrir le film » */
+  background: linear-gradient(180deg, #f7d47f 0%, #dcab55 48%, #a97730 100%);
+  color: #1a1208; border: 1px solid rgba(235,192,109,.6);
+}
+.btn-primary:hover, .btn-primary:focus-visible {
+  background: linear-gradient(180deg, #ffe39a 0%, #ebbd66 48%, #b98538 100%); color: #1a1208; border-color: var(--poster-pale);
+}
 .btn-ghost { background: rgba(18,16,16,.55); color: var(--poster-light); border: 1px solid rgba(235,192,109,.6); }
 .btn-ghost:hover, .btn-ghost:focus-visible { background: rgba(235,192,109,.12); color: var(--poster-pale); border-color: var(--poster-pale); }
 
@@ -274,13 +280,17 @@ a:hover { color: var(--poster-pale); }
    Réservation
    --------------------------------------------------------------------- */
 .booking {
+  position: fixed; inset: 0; margin: auto; height: fit-content;   /* centré à l'écran */
   width: min(28rem, calc(100vw - 2rem)); max-height: calc(100svh - 2rem); overflow: auto;
   padding: 0; border: 1px solid rgba(209,167,89,.5); border-radius: 0;
   background: #17140f; color: var(--ui-ink);
 }
 .booking::backdrop { background: rgba(5,4,3,.78); }
 .booking-form { padding: 1.4rem 1.4rem 1.5rem; }
-.booking-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.booking-head { position: relative; display: flex; justify-content: center; align-items: center; padding: 0 2.4rem; text-align: center; }
+.booking-head .booking-close { position: absolute; right: -.4rem; top: 50%; transform: translateY(-50%); }
+.booking-form { text-align: center; }
+.booking .slot { text-align: left; }
 .booking h2 { margin: 0; font: 600 1rem/1.2 var(--font); letter-spacing: .16em; text-transform: uppercase; color: var(--poster-light); }
 .booking-close { background: none; border: 0; color: var(--ui-muted); font-size: 1.7rem; line-height: 1; cursor: pointer; padding: .2rem .4rem; }
 .booking-close:hover { color: var(--poster-pale); }
@@ -289,18 +299,18 @@ a:hover { color: var(--poster-pale); }
   color: var(--poster-light); border: 1px dashed rgba(235,192,109,.5);
 }
 .booking fieldset { border: 0; margin: 0 0 1rem; padding: 0; }
-.booking legend { font: 500 .7rem/1.2 var(--font); letter-spacing: .14em; text-transform: uppercase; color: var(--ui-muted); margin-bottom: .6rem; }
+.booking legend { margin-left: auto; margin-right: auto; font: 500 .7rem/1.2 var(--font); letter-spacing: .14em; text-transform: uppercase; color: var(--ui-muted); margin-bottom: .6rem; }
 .slot { display: grid; grid-template-columns: auto 1fr; column-gap: .7rem; align-items: center; padding: .65rem .7rem; border: 1px solid rgba(209,167,89,.22); margin-bottom: .45rem; cursor: pointer; }
 .slot:has(input:checked) { border-color: var(--poster-gold); background: rgba(209,167,89,.08); }
 .slot input { accent-color: var(--poster-gold); grid-row: span 2; }
 .slot small { grid-column: 2; color: var(--ui-muted); font-size: .8rem; }
-.seats { display: flex; align-items: center; justify-content: space-between; margin: 0 0 1.3rem; font: 500 .7rem/1.2 var(--font); letter-spacing: .14em; text-transform: uppercase; color: var(--ui-muted); }
+.seats { display: flex; align-items: center; justify-content: space-between; text-align: left; margin: 0 0 1.3rem; font: 500 .7rem/1.2 var(--font); letter-spacing: .14em; text-transform: uppercase; color: var(--ui-muted); }
 .stepper { display: flex; align-items: center; gap: .3rem; }
 .stepper button { width: 2.5rem; height: 2.5rem; background: transparent; color: var(--poster-light); border: 1px solid rgba(209,167,89,.5); font-size: 1.1rem; cursor: pointer; }
 .stepper output { min-width: 2rem; text-align: center; font: 600 1rem/1 var(--font); color: var(--ui-ink); }
 .booking .btn { width: 100%; }
 .booking-summary { font-size: 1.05rem; color: var(--poster-pale); }
-.booking-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-top: 1rem; }
+.booking-actions { display: grid; grid-template-columns: 1fr; gap: .6rem; margin-top: 1rem; }
 .booking-actions .btn { padding-left: .6rem; padding-right: .6rem; }
 
 /* ---------------------------------------------------------------------
@@ -411,8 +421,8 @@ a:hover { color: var(--poster-pale); }
 .js .loader.is-done { opacity: 0; visibility: hidden; }
 .js.is-loading body { overflow: hidden; }
 .loader-label {
-  margin: 0; font-family: var(--font-metro); font-size: clamp(1.1rem, 2.4vw, 1.6rem); letter-spacing: .18em; text-transform: uppercase;
-  color: #e0b863;
+  margin: 0; font: 500 .72rem/1 var(--font); letter-spacing: .32em; text-transform: uppercase;   /* comme « Faites défiler » */
+  color: rgba(255, 255, 255, .55);
 }
 .loader-bar { width: min(14rem, 50vw); height: 2px; background: rgba(239, 233, 218, .14); overflow: hidden; }
 .loader-bar i { display: block; height: 100%; width: 100%; background: #d6ad5e; transform-origin: left; transform: scaleX(var(--p, 0)); transition: transform .3s ease; }

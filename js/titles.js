@@ -3,6 +3,7 @@
 //  - « Le film original a disparu… » incrusté dans le ciel, au-dessus de la ville achevée ;
 // Les mêmes textes sont dans le HTML pour les lecteurs d'écran.
 import { layout, draw } from './lettering.js';
+import { setStyle } from './svg.js';
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const smooth = (t) => { t = clamp(t); return t * t * (3 - 2 * t); };
@@ -112,17 +113,17 @@ export function createTitles() {
     resize() { W0.resize(); W1.resize(); W2.resize(); },
     // ouverture : t = secondes depuis la fin du chargement (null : pas encore), out = 0..1 (défilement)
     intro(t, out, now, still) {
-      if (t === null) { intro.style.opacity = '0'; return; }
+      if (t === null) { setStyle(intro, 'opacity', '0'); return; }
       const tin = still ? 1 : smooth(t / 1.6);
-      intro.style.opacity = (1 - smooth(out)).toFixed(3);
-      introTitle.style.setProperty('--in', tin.toFixed(3));
+      setStyle(intro, 'opacity', (1 - smooth(out)).toFixed(3));
+      setStyle(introTitle, '--in', tin.toFixed(3));
       W0.draw(out < 0.999 && (still || t > 1.2), now, still);
     },
     // a1, a2 : opacités (0..1) des deux textes
     update(a1, a2, now, still) {
-      crowd.style.opacity = smooth(a1).toFixed(3);
+      setStyle(crowd, 'opacity', smooth(a1).toFixed(3));
       W1.draw(a1 > 0.01, now, still);
-      recon.style.opacity = smooth(a2).toFixed(3);
+      setStyle(recon, 'opacity', smooth(a2).toFixed(3));
       W2.draw(a2 > 0.01, now, still);
     },
   };

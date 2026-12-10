@@ -30,8 +30,10 @@ m2=A*(1-sh(1.6*ux*b,1.6*uy*b))
 rgb=rgb*(1-.45*m2)[...,None]
 col=np.array([255,244,222],np.float32)
 m1=A*(1-sh(-ux*b,-uy*b))
-for k,mm in ((.16,m1),(.072,nd.shift(m1,(-uy*1.2*S,-ux*1.2*S),order=1))):
-    rgb=rgb*(1-k*mm)[...,None]+col*(k*mm)[...,None]
+# (plus de liseré clair sur le contour : la créature doit se fondre dans la pénombre ;
+#  au contraire, le bord extérieur s'assombrit un peu)
+edge=np.clip(1-nd.gaussian_filter((A>0.5).astype(np.float32),3*S)*1.0,0,1)*(A>0.02)
+rgb=rgb*(1-0.55*np.clip(edge*2,0,1))[...,None]
 out=np.dstack([np.clip(rgb,0,255),A*255]).astype(np.uint8)
 Image.fromarray(out).save('/home/claude/site/assets/tete-machine.webp',quality=88,method=6)
 # ombre portée : silhouette floue, très petite

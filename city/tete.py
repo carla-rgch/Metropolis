@@ -41,9 +41,14 @@ O=O|(tz>0.01)
 T=np.where(O,1-K,0);T=nd.gaussian_filter(T,1.5);K=1-T
 alphaM=np.clip(K*3,0,1)
 rgbo=rgb*(K/np.maximum(alphaM,1e-3))[...,None]
-# silhouette extérieure
-al=nd.gaussian_filter(content.astype(np.float32),1.3)
-al[~nd.binary_dilation(content,iterations=2)]=0
+# silhouette extérieure : bord sans liseré blanc (les pixels du bord prennent la couleur de
+# l'intérieur le plus proche, le fond blanc d'origine ne bave plus) et légèrement rentré
+core=nd.binary_erosion(content,iterations=4)
+_,(iy,ix)=nd.distance_transform_edt(~core,return_indices=True)
+band=~core
+rgbo[band]=rgbo[iy[band],ix[band]]
+al=nd.gaussian_filter(nd.binary_erosion(content,iterations=2).astype(np.float32),1.2)
+al[~content]=0
 A=al*alphaM
 out=np.dstack([np.clip(rgbo,0,255),A*255]).astype(np.uint8)
 x0,y0=41,81;w=3930;h=round(w*1400/1800)

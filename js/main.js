@@ -8,7 +8,7 @@
 //     du bas de l'écran, le titre et les boutons.
 //     Pendant la remontée au-dessus de la tête, la dalle de la ville (SVG) descend déjà dans le
 //     cadre, calée à l'écran sur la caméra du canvas : un seul plan, sans fondu.
-import { clamp, lerp, smooth, seg, monotone } from './svg.js';
+import { clamp, lerp, smooth, seg, monotone, setStyle } from './svg.js';
 import { buildCity, cityImages, SLAB_Y, CITY_FINAL } from './layers/city.js';
 import { initBooking } from './booking.js';
 import { createMachine, warp, unwarp, PART1_VH } from './machine/scene.js';
@@ -20,6 +20,7 @@ const stage = document.getElementById('stage');
 const story = document.getElementById('story');
 const finale = document.getElementById('finale');
 const hint = document.getElementById('scroll-hint');
+const vignetteEl = document.querySelector('.vignette');
 const machineCanvas = document.getElementById('machine');
 const dots = [...document.querySelectorAll('#progress li')];
 const root = document.documentElement;
@@ -86,23 +87,26 @@ const ringEls = [...document.querySelectorAll('#rings i')];
 // Fin : Maria sort du bas de l'écran ; pause sur elle ; puis des anneaux de lumière la parcourent
 // et elle devient le robot (fondu enchaîné, les deux images se superposent exactement), pendant
 // que le titre arrive.
+let ringsOn = true;
 function finaleFigure(q) {
   const rise = seg(q, 0.78, 0.87);                  // sortie lente, majestueuse
-  const m = seg(q, 0.89, 0.94);                    // transformation (après la pause sur Maria)
-  stage.style.setProperty('--rise', (1 - rise).toFixed(4));
-  const r = robotEl.getBoundingClientRect();
+  const m = seg(q, 0.88, 0.97);                     // métamorphose lente (après la pause sur Maria)
+  setStyle(mariaEl, '--rise', (1 - rise).toFixed(4)); setStyle(robotEl, '--rise', (1 - rise).toFixed(4));
   // fondu enchaîné : le robot monte d'abord par-dessus Maria, puis Maria s'efface peu à peu
   const toRobot = smooth(seg(m, 0.12, 0.7));
   const mariaOut = smooth(seg(m, 0.4, 1));
-  mariaEl.style.opacity = rise > 0 ? (1 - mariaOut).toFixed(3) : '0';
-  robotEl.style.opacity = rise > 0 ? toRobot.toFixed(3) : '0';
+  setStyle(mariaEl, 'opacity', rise > 0 ? (1 - mariaOut).toFixed(3) : '0');
+  setStyle(robotEl, 'opacity', rise > 0 ? toRobot.toFixed(3) : '0');
   const flash = Math.sin(Math.PI * seg(m, 0.15, 0.85)) * 0.22;
-  stage.style.setProperty('--flash', flash.toFixed(3));
+  setStyle(mariaEl, '--flash', flash.toFixed(3)); setStyle(robotEl, '--flash', flash.toFixed(3));
   // anneaux : ils montent et descendent le long de la silhouette, comme dans le laboratoire de Rotwang
   const env = Math.sin(Math.PI * m);
+  if (env <= 0.002) { if (ringsOn) { ringEls.forEach((el) => { setStyle(el, 'opacity', '0'); }); ringsOn = false; } return; }
+  ringsOn = true;
+  const r = robotEl.getBoundingClientRect();   // (lu seulement pendant la métamorphose)
   const top = r.top + r.height * 0.02, bottom = r.top + r.height * 0.44;
   ringEls.forEach((el, i) => {
-    if (env <= 0.002) { el.style.opacity = '0'; return; }
+    if (env <= 0.002) { setStyle(el, 'opacity', '0'); return; }
     const ph = (m * 1.1 + i / ringEls.length) % 1;   // lents : un seul aller-retour
     const tri = ph < 0.5 ? ph * 2 : 2 - ph * 2;    // aller-retour
     const y = lerp(bottom, top, smooth(tri));
@@ -110,7 +114,7 @@ function finaleFigure(q) {
     const w = r.width * (1.12 + [0, 0.38, 0.16, 0.5][i % 4] + 0.06 * Math.sin(i * 1.7 + m * 3)), h = w * 0.19;
     el.style.width = `${w.toFixed(1)}px`; el.style.height = `${h.toFixed(1)}px`;
     el.style.transform = `translate(${(r.left + r.width / 2 - w / 2).toFixed(1)}px, ${(y - h / 2).toFixed(1)}px)`;
-    el.style.opacity = (env * (0.55 + 0.45 * Math.sin(Math.PI * smooth(tri)))).toFixed(3);
+    setStyle(el, 'opacity', (env * (0.55 + 0.45 * Math.sin(Math.PI * smooth(tri)))).toFixed(3));
   });
 }
 
@@ -141,10 +145,10 @@ const titles = createTitles();
 const loaderEl = document.getElementById('loader'), loaderFill = document.getElementById('loader-fill');
 let loadedAt = null;
 async function preload() {
-  const urls = [...cityImages(), 'assets/maria.webp', 'assets/robot.webp', 'assets/titre-metropolis.webp', 'assets/grain.png'];
+  const urls = [...cityImages(), 'assets/maria.webp', 'assets/robot.webp', 'assets/titre-metropolis.webp', 'assets/grain.png', 'assets/grain-a.png'];
   const total = urls.length + 2;
   let done = 0;
-  const tick = () => loaderFill.style.setProperty('--p', (++done / total).toFixed(3));
+  const tick = () => setStyle(loaderFill, '--p', (++done / total).toFixed(3));
   const img = (u) => new Promise((res) => {
     const i = new Image();
     i.onload = () => (i.decode ? i.decode() : Promise.resolve()).catch(() => {}).then(res);
@@ -163,7 +167,7 @@ let loadDone = false;
 function loaded() {
   if (loadDone) return;
   loadDone = true;
-  loaderFill.style.setProperty('--p', '1');
+  setStyle(loaderFill, '--p', '1');
   loaderEl.querySelector('.loader-label').textContent = 'Système opérationnel';
   machine?.warm();
   city.warm();
@@ -261,8 +265,8 @@ function render(force = false) {
 
   // --- partie 1 : canvas ---
   const showMachine = p < PART1 && machine;
-  machineCanvas.style.visibility = showMachine ? '' : 'hidden';
-  machineCanvas.style.opacity = (1 - seg(p, PART1 - 0.006, PART1)).toFixed(3);
+  setStyle(machineCanvas, 'visibility', showMachine ? '' : 'hidden');
+  setStyle(machineCanvas, 'opacity', (1 - seg(p, PART1 - 0.006, PART1)).toFixed(3));
   let c, worldOn = true;
   if (showMachine) {
     const t0 = performance.now();
@@ -282,7 +286,7 @@ function render(force = false) {
 
   // --- partie 2 : SVG ---
   applyPalette(seg(q, 0.45, 0.56)); // les ocres de l'affiche arrivent avec la ville
-  worldCanvas.style.visibility = worldOn ? '' : 'hidden';
+  setStyle(worldCanvas, 'visibility', worldOn ? '' : 'hidden');
   city.update(q, now, c, [PAL.sky0, PAL.sky1, PAL.sky2, PAL.sky3, PAL.t4], worldOn);
   // Fin : Maria sort du bas de l'écran puis devient le robot
   finaleFigure(q);
@@ -292,9 +296,8 @@ function render(force = false) {
 
   // --- objectif : vignettage, flou des bords, grain ---
   const vSvg = 1 - seg(q, 0.44, 0.7) * 0.25;   // le vignettage reste marqué sur la ville
-  stage.style.setProperty('--vignette', lerp(0.95, vSvg, xf).toFixed(3));
-  stage.style.setProperty('--grain', (lerp(0.5, 0.36, xf) - seg(q, 0.88, 0.93) * 0.12).toFixed(3));
-  stage.style.setProperty('--dark', '0');
+  setStyle(vignetteEl, '--vignette', lerp(0.95, vSvg, xf).toFixed(3));
+  setStyle(stage, '--dark', '0');
 
   // Textes lettrés : la phrase des figurants au-dessus de la tête (pause de la caméra),
   // puis le texte incrusté dans le ciel une fois la ville construite (autre pause).
@@ -304,13 +307,13 @@ function render(force = false) {
   // ouverture : le titre du film sur le noir ; il s'efface quand on commence à faire défiler
   titles.intro(loadedAt === null ? null : now - loadedAt, p < PART1 ? seg(vOf(p), 0.004, 0.02) : 1, now, reduced);
   // le titre de l'affiche apparaît en haut, en grand
-  const title = seg(q, 0.905, 0.94);
-  titleEl.style.opacity = title.toFixed(3);
-  titleEl.style.setProperty('--in', title.toFixed(3));
+  const title = seg(q, 0.91, 0.965);
+  setStyle(titleEl, 'opacity', title.toFixed(3));
+  setStyle(titleEl, '--in', title.toFixed(3));
 
   // Boutons incrustés en bas, au centre
-  finale.classList.toggle('show-caption', q >= 0.945);
-  finale.classList.toggle('show-cta', q >= 0.95);
+  finale.classList.toggle('show-caption', q >= 0.97);
+  finale.classList.toggle('show-cta', q >= 0.973);
   hint.classList.toggle('is-hidden', p > 0.008);
 
   let step = 0;
@@ -410,7 +413,7 @@ function goToEnd(focusEl) {
   tryFocus();
 }
 document.querySelector('.skip-link').addEventListener('click', (e) => { e.preventDefault(); goToEnd(document.getElementById('open-booking')); });
-finale.addEventListener('focusin', () => { if (toQ(progress) < 0.955) goToEnd(); });
+finale.addEventListener('focusin', () => { if (toQ(progress) < 0.975) goToEnd(); });
 
 // Hooks de vérification (captures automatiques) : aucun effet en usage normal.
 window.__metropolis = { setProgress(p) { smoothP = progress = p; render(true); }, toQ };

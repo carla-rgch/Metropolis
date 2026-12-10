@@ -60,3 +60,13 @@ export function monotone(xs, ys, x) {
   const t2 = t * t, t3 = t2 * t;
   return (2 * t3 - 3 * t2 + 1) * ys[i] + (t3 - 2 * t2 + t) * m0 + (-2 * t3 + 3 * t2) * ys[i + 1] + (t3 - t2) * m1;
 }
+
+// n'écrit un style que s'il change (sinon le navigateur recalcule les styles à chaque image)
+const styleCache = new WeakMap();
+export function setStyle(el, prop, val) {
+  let m = styleCache.get(el);
+  if (!m) { m = new Map(); styleCache.set(el, m); }
+  if (m.get(prop) === val) return;
+  m.set(prop, val);
+  el.style.setProperty(prop, val);
+}
