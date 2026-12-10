@@ -29,8 +29,11 @@ jobs:
         run: |
           mkdir -p _site
           cp -r index.html css js assets .nojekyll _site/
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
+      # l'archive met parfois quelques secondes à être visible par l'API de déploiement
+      - name: Attendre l'archive
+        run: sleep 20
       - id: deployment
         uses: actions/deploy-pages@v4
