@@ -114,7 +114,7 @@ a:hover { color: var(--poster-pale); }
 .film, .grain { display: none; }
 /* grain argentique fin, tout du long : trois tirages de grain qui s'alternent sur place
    (8 fois par seconde) — il scintille sans glisser ; seule l'opacité change (aucun redessin) */
-.js .grain { display: block; position: absolute; inset: 0; pointer-events: none; opacity: .09; }
+.js .grain { display: block; position: absolute; inset: 0; pointer-events: none; opacity: .15; }
 .js .grain i {
   position: absolute; inset: 0; opacity: 0; background-repeat: repeat; background-size: 128px 128px;   /* tuile 256 px affichée à 128 : un grain = un pixel d'écran Retina */
   animation: grain-flick .375s step-end infinite;
