@@ -55,13 +55,14 @@ ROWS.forEach((d, i) => {
 });
 // Dalle de la ville (au-dessus de la tête) : sa position à l'écran guide les calques SVG.
 const SLAB = -20500;
-const ROOM_GEARS = 0.5, ROOM_DARK = 0.7, ROOM_LIGHT = 0.1;   // fond de la salle : sombre, rouages géants à peine visibles
+const LOW_LAYERS = new Set(['K2', 'K1', 'F1', 'F2']);
+const ROOM_GEARS = 0.5, ROOM_DARK = 0.7, ROOM_LIGHT = 0.06;   // fond de la salle : sombre, rouages géants à peine visibles
 
 // ---- Rythme : u (avancement du récit dans la partie 1) → v (« temps » de la mise en scène) ----
 // Toutes les étapes ci-dessous sont exprimées en v ; WARP fixe combien de défilement (en vh)
 // chaque étape consomme, pour régler les pauses sans tout recaler.
 const WARP_VH = [
-  [0.1, 200],    // intertitre sur le noir (le temps de le lire)
+  [0.1, 250],    // ouverture (titre, 1927, Fritz Lang), puis l'intertitre sur le noir (le temps de le lire)
   [0.3, 300],    // la machinerie s'éclaire dans l'ajour du rouage héros ; on en sort et on recule
   [0.36, 150],   // PAUSE : les rouages se mettent en marche
   [0.54, 300],   // dézoom à travers les plans, jusqu'à la gueule
@@ -130,7 +131,7 @@ export async function createMachine(canvas, base = 'assets/') {
   const img = await loadImages({
     g1: base + 'rouages/g1.webp', g2: base + 'rouages/g2.webp', g3: base + 'rouages/g3.webp', g4: base + 'rouages/g4.webp',
     hands: base + 'hands.webp', head: base + 'tete-machine.webp', plate: base + 'fond-machine.webp', wheel: base + 'hands-wheel.webp',
-    floor: base + 'sol-beton.webp', rai: base + 'rai.webp', pupil: base + 'pupille.webp', headShadow: base + 'tete-ombre.webp',
+    floor: base + 'sol-beton.webp', rai: base + 'rai.webp', pupil: base + 'pupille.webp', headShadow: base + 'tete-ombre.webp', headHalo: base + 'tete-halo.webp',
   });
   let E = new Engine(canvas, img);
   // la salle (mur, rouages géants, cuves, sol, fumée) est rendue en plus basse définition puis
@@ -433,8 +434,8 @@ export async function createMachine(canvas, base = 'assets/') {
   // dès qu'on commence à faire défiler, puis s'efface avant que la machinerie ne s'éclaire.
   let tw0 = null, seenAt = -1;
   function intertitle(g, u, t, still) {
-    const a = seg(u, 0.006, 0.025) * (1 - seg(u, 0.082, 0.1));
-    if (a <= 0.003) { if (u < 0.006 && t - seenAt > 0.4) tw0 = null; return; }
+    const a = seg(u, 0.024, 0.04) * (1 - seg(u, 0.084, 0.1));   // après l'ouverture (titre du film)
+    if (a <= 0.003) { if (u < 0.024 && t - seenAt > 0.4) tw0 = null; return; }
     seenAt = t;
     if (tw0 === null) tw0 = t;
     const tw = still ? 1e9 : t - tw0 - 0.15;
@@ -593,12 +594,32 @@ export async function createMachine(canvas, base = 'assets/') {
     }
     const extra = close;
     const lit = expo > 0 && close < 0.995;
+    // plans lointains (brume) et tout premier plan (flou, sombre) : rendus en plus basse
+    // définition puis agrandis — invisibles à l'œil, mais beaucoup moins de pixels à calculer
+    const layerAt = (L) => {
+      const xd = clamp(extra + (1 - expo) * 0.9);
+      if (!LOW_LAYERS.has(L.id)) { machineLayer(g, L, key, alpha, omega, t, u, xd, clip); return; }
+      const F = ROOM_F;
+      ER.resizeTo(Math.max(2, Math.round(W * F)), Math.max(2, Math.round(H * F)), E.K * F, E.dpr * F);
+      Object.assign(ER.cam, E.cam, { oy: (E.cam.oy || 0) * F, jx: (E.cam.jx || 0) * F, jy: (E.cam.jy || 0) * F });
+      const lg = ER.g;
+      lg.setTransform(1, 0, 0, 1, 0, 0); lg.globalAlpha = 1; lg.globalCompositeOperation = 'source-over';
+      lg.clearRect(0, 0, ER.W, ER.H);
+      const E0 = E; E = ER;
+      try {
+        const k2 = lightFrom(ER.W * 0.08, -ER.H * 0.35);
+        const c2 = clip && { x: clip.x * F, y: clip.y * F, w: clip.w * F, h: clip.h * F };
+        machineLayer(lg, L, k2, alpha, omega, t, u, xd, c2);
+      } finally { E = E0; }
+      g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+      g.drawImage(ER.cv, 0, 0, ER.W, ER.H, 0, 0, W, H);
+    };
     for (const L of LAYERS) {
       if (L.d < DM || !lit) continue;
-      machineLayer(g, L, key, alpha, omega, t, u, clamp(extra + (1 - expo) * 0.9), clip);
+      layerAt(L);
     }
     beams(g, t, expo * (1 - close), clip);
-    for (const L of LAYERS) if (L.d < DM && lit) machineLayer(g, L, key, alpha, omega, t, u, clamp(extra + (1 - expo) * 0.9), clip);
+    for (const L of LAYERS) if (L.d < DM && lit) layerAt(L);
 
     // fumée des deux côtés de la créature (derrière la tête), pendant le recul
     if (!roomDrawn) creatureSmoke(g, t, smokeA);
@@ -612,6 +633,12 @@ export async function createMachine(canvas, base = 'assets/') {
       if (onScreen) {
         E.project(g, DH);
         g.imageSmoothingQuality = 'medium';
+        // pénombre autour de la créature : le fond s'assombrit tout autour d'elle (mieux incrustée)
+        {
+          const hx = HEAD.w * 90 / 270, hy = HEAD.h * 90 / 210;
+          g.globalAlpha = 0.85 * room;
+          g.drawImage(img.headHalo, HEAD.x - hx, HEAD.y - hy, HEAD.w + 2 * hx, HEAD.h + 2 * hy);
+        }
         // ombre portée sur le mur (silhouette floue pré-calculée)
         const px = HEAD.w * 24 / 270, py = HEAD.h * 24 / 210;
         g.globalAlpha = 0.6;
@@ -666,5 +693,17 @@ export async function createMachine(canvas, base = 'assets/') {
     setPointer(x, y) { pointer = x === null ? null : { x, y }; },
     resize: (w, h, q) => E.resize(w, h, q),
     render,
+    // envoie toutes les images à la carte graphique pendant l'écran de chargement (sinon la
+    // première apparition de la tête, des mains, du sol… provoque un à-coup)
+    warm() {
+      const all = [...Object.values(img), headLo, pupilDark, armSil, wheelSil, armEnds, ...puffs];
+      ER.resizeTo(Math.max(2, Math.round(E.W * ROOM_F)), Math.max(2, Math.round(E.H * ROOM_F)), E.K * ROOM_F, E.dpr * ROOM_F);
+      for (const eng of [E, ER]) {
+        const g = eng.g;
+        g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 0.004;
+        for (const im of all) { try { g.drawImage(im, 0, 0, 2, 2); } catch (e) { /* image absente */ } }
+        g.restore();
+      }
+    },
   };
 }

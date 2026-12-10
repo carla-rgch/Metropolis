@@ -112,12 +112,15 @@ export class Engine {
     }
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalCompositeOperation = 'source-atop';
-    // dégradé directionnel : clair côté lumière, noir à l'opposé
     const fx = L.lx - L.ux * Math.max(W, H) * 1.3, fy = L.ly - L.uy * Math.max(W, H) * 1.3;
+    // dégradé directionnel (clair côté lumière, noir à l'opposé) et assombrissement général
+    // fondus en un seul passage : noir a puis noir d  ≡  noir 1-(1-a)(1-d)
+    const d = L.dark || 0, k = (a) => (1 - (1 - a) * (1 - d)).toFixed(3);
     const gr = g.createLinearGradient(L.lx, L.ly, fx, fy);
-    gr.addColorStop(0, `rgba(255,238,210,${L.hi})`);
-    gr.addColorStop(0.32, 'rgba(0,0,0,0)');
-    gr.addColorStop(1, `rgba(0,0,0,${L.lo})`);
+    const hiA = 1 - (1 - L.hi) * (1 - d), hiC = Math.round(255 * (1 - d) * L.hi / Math.max(1e-3, hiA)); // chaud, assombri
+    gr.addColorStop(0, `rgba(${hiC},${Math.round(hiC * 238 / 255)},${Math.round(hiC * 210 / 255)},${hiA.toFixed(3)})`);
+    gr.addColorStop(0.32, `rgba(0,0,0,${k(0)})`);
+    gr.addColorStop(1, `rgba(0,0,0,${k(L.lo)})`);
     g.fillStyle = gr; g.fillRect(0, 0, W, H);
     for (const p of L.pools || []) {
       const r = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r);
@@ -125,10 +128,8 @@ export class Engine {
       r.addColorStop(1, 'rgba(255,236,200,0)');
       g.fillStyle = r; g.fillRect(0, 0, W, H);
     }
-    if (L.dark) { g.fillStyle = `rgba(0,0,0,${L.dark})`; g.fillRect(0, 0, W, H); }
     g.globalAlpha = L.shd; g.drawImage(this.e2, 0, 0);
-    g.globalAlpha = L.rim; g.drawImage(this.e1, 0, 0);
-    g.globalAlpha = L.rim * 0.45; g.drawImage(this.e1, -L.ux * 1.2, -L.uy * 1.2);
+    g.globalAlpha = L.rim * 1.3; g.drawImage(this.e1, 0, 0);
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   }
 

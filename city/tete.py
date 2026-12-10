@@ -1,6 +1,7 @@
 from PIL import Image;import numpy as np
 from scipy import ndimage as nd
-SRC='/mnt/user-data/uploads/ea56652f-image.png'
+import sys
+SRC=sys.argv[1] if len(sys.argv)>1 else '/mnt/user-data/uploads/e4027666-image.png'   # Head-Machine.png fourni
 a=np.array(Image.open(SRC).convert('RGBA')).astype(np.float32)
 rgb=a[:,:,:3];lum=rgb.mean(2);H,W=lum.shape
 content=np.load('tete-contour.npy')  # écrit par tete-contour.py

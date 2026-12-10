@@ -7,17 +7,16 @@ import { TAU, clamp, lerp, ink, rng } from './engine.js';
 // T : dents ; p : angle d'une dent (rad) ; pitch/tip/root : rayons primitif, de tête et de pied
 // en fraction de la demi-taille de l'image (mesurés sur les PNG fournis).
 export const GEARS = {
-  g1: { T: 59, p: 0.0406, pitch: 0.938, tip: 0.9862, root: 0.885, hub: 0.11 },
-  g2: { T: 48, p: 0.0628, pitch: 0.9499, tip: 0.995, root: 0.9062, hub: 0.12 },
-  g3: { T: 39, p: 0.1933, pitch: 0.9383, tip: 0.9938, root: 0.8875, hub: 0.1 },
-  g4: { T: 12, p: 0.5197, pitch: 0.8719, tip: 0.9888, root: 0.7538, hub: 0 },
+  // couronnes refaites par city/rouages.py : même profil de dent (même module) pour les quatre roues
+  g1: { T: 59, p: 0, pitch: 0.9575, tip: 0.99, root: 0.917, hub: 0.11 },
+  g2: { T: 48, p: 0, pitch: 0.9504, tip: 0.99, root: 0.9009, hub: 0.12 },
+  g3: { T: 39, p: 0, pitch: 0.9417, tip: 0.99, root: 0.8813, hub: 0.1 },
+  g4: { T: 16, p: 0, pitch: 0.88, tip: 0.99, root: 0.7425, hub: 0 },
 };
-// Les dents n'ont pas la même hauteur d'une roue à l'autre : l'entraxe n'est donc pas la somme
-// des rayons primitifs, mais la plus grande des sommes « tête + pied » (+ un léger jeu) ;
-// sinon les dents de la grande roue mordent dans les petites.
+// Toutes les dents ont le même profil : l'entraxe est la somme des rayons primitifs (+ un léger jeu).
 export function meshDist(A, B) {
   const a = GEARS[A.k], b = GEARS[B.k];
-  return Math.max(a.tip * A.S + b.root * B.S, a.root * A.S + b.tip * B.S) + 0.006 * (A.S + B.S);
+  return a.pitch * A.S + b.pitch * B.S + 0.02 * (a.pitch * A.S / A.T + b.pitch * B.S / B.T);
 }
 export function gearTrain(m, specs) {
   const out = {};

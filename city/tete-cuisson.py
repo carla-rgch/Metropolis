@@ -42,3 +42,10 @@ from PIL import ImageFilter
 pad=pad.filter(ImageFilter.GaussianBlur(5))
 o=Image.new('RGBA',pad.size,(0,0,0,0));o.putalpha(pad)
 o.save('/home/claude/site/assets/tete-ombre.webp',quality=80);print(pad.size,'pad',P,'/',W//10)
+# pénombre autour de la créature (pour bien l'incruster dans le fond) : silhouette très floue
+P2=90
+sil2=Image.fromarray((A*255).astype(np.uint8)).resize((W//10,H//10),Image.LANCZOS)
+pad2=Image.new('L',(sil2.width+2*P2,sil2.height+2*P2),0);pad2.paste(sil2,(P2,P2))
+pad2=pad2.filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(26))
+o2=Image.new('RGBA',pad2.size,(0,0,0,0));o2.putalpha(pad2)
+o2.save('/home/claude/site/assets/tete-halo.webp',quality=80);print(pad2.size,'pad',P2)

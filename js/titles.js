@@ -98,6 +98,10 @@ function spray(g, lay, w, h, size, opts, reveal, tw) {
 }
 
 export function createTitles() {
+  const intro = document.getElementById('intro');
+  const introTitle = intro.querySelector('.intro-title');
+  const W0 = writer(intro.querySelector('canvas'), ['1927', 'Fritz Lang'],
+    { fill: '#e0b863', glow: 'rgba(230,170,80,.35)', step: 0.06, delay: 0.05, leading: 1.5 });
   const crowd = document.getElementById('title-crowd');
   const recon = document.getElementById('title-recon');
   const W1 = writer(crowd.querySelector('canvas'), ['1 000 figurants filmés six fois', 'pour créer 6 000 silhouettes'],
@@ -105,7 +109,15 @@ export function createTitles() {
   const W2 = writer(recon.querySelector('canvas'), ['Le film original a disparu.', 'La Cinémathèque a commandé', 'une reconstitution en 1970.'],
     { fill: '#140f08', glow: 'rgba(255,240,205,.75)', step: 0.01, delay: 0.03, leading: 1.55 });
   return {
-    resize() { W1.resize(); W2.resize(); },
+    resize() { W0.resize(); W1.resize(); W2.resize(); },
+    // ouverture : t = secondes depuis la fin du chargement (null : pas encore), out = 0..1 (défilement)
+    intro(t, out, now, still) {
+      if (t === null) { intro.style.opacity = '0'; return; }
+      const tin = still ? 1 : smooth(t / 1.6);
+      intro.style.opacity = (1 - smooth(out)).toFixed(3);
+      introTitle.style.setProperty('--in', tin.toFixed(3));
+      W0.draw(out < 0.999 && (still || t > 1.2), now, still);
+    },
     // a1, a2 : opacités (0..1) des deux textes
     update(a1, a2, now, still) {
       crowd.style.opacity = smooth(a1).toFixed(3);

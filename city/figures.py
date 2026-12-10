@@ -3,7 +3,7 @@
 import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
-SRC = {'maria': '/mnt/user-data/uploads/f49e4299-image.png', 'robot': '/mnt/user-data/uploads/397785b0-image.png'}
+SRC = {'maria': '/mnt/user-data/uploads/e1323267-image.png', 'robot': '/mnt/user-data/uploads/381258d3-image.png'}   # Maria.png, Robot.png
 OUT = '/home/claude/site/assets/'
 masks, rgbs = {}, {}
 for k, p in SRC.items():

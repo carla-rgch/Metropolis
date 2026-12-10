@@ -8,10 +8,17 @@
   <meta name="description" content="Récit illustré au défilement : de la machine souterraine à la ville et au robot de Metropolis.">
   <meta name="theme-color" content="#121010">
   <link rel="preload" href="assets/fonts/quicksand-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/metropolis-lettrage.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
-  <script>document.documentElement.classList.add('js');</script>
+  <script>document.documentElement.classList.add('js', 'is-loading');</script>
 </head>
 <body>
+  <!-- Écran de chargement : tout est chargé et décodé avant de commencer (aucune image qui
+       arrive en retard pendant le récit). Sans JavaScript, il n'existe pas. -->
+  <div class="loader" id="loader" role="status" aria-live="polite">
+    <p class="loader-label">Mis en marche...</p>
+    <div class="loader-bar" aria-hidden="true"><i id="loader-fill"></i></div>
+  </div>
   <a class="skip-link" href="#finale">Passer l'animation et aller à la fin</a>
 
   <header class="site-header">
@@ -29,11 +36,10 @@
       <h2 id="story-title" class="visually-hidden">De la machine à l'affiche</h2>
 
       <div class="stage" id="stage">
-        <!-- la salle des machines (canvas) est dessous ; la ville (SVG) descend par-dessus au raccord -->
+        <!-- la salle des machines (canvas) est dessous ; la ville (canvas) descend par-dessus au raccord -->
         <canvas class="machine" id="machine" aria-hidden="true"></canvas>
-        <svg class="world" id="world" role="img" aria-label="Illustration animée de la ville de Metropolis" aria-describedby="world-desc"
-             preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
-          <desc id="world-desc">Sur un fond noir, le cadre orné d'un intertitre de film muet apparaît et une phrase s'y
+        <canvas class="world" id="world" role="img" aria-label="Illustration animée de la ville de Metropolis" aria-describedby="world-desc"></canvas>
+        <p id="world-desc" class="visually-hidden">Sur un fond noir, le titre « Metropolis » apparaît, avec « 1927 » et « Fritz Lang » ; puis le cadre orné d'un intertitre de film muet apparaît et une phrase s'y
             écrit : « Échec critique et commercial, c'est pourtant le film le plus cher de son époque ». La caméra recule
             à travers une machinerie de roues dentées, de pistons, de tuyaux et de vannes qui fument, puis à travers la
             gueule de la machine de Metropolis, où les rouages sombrent dans l'ombre. Elle descend l'escalier de la tête et
@@ -41,14 +47,19 @@
             « 1 000 figurants filmés six fois pour créer 6 000 silhouettes ». Au-dessus, la dalle de la ville : les
             immeubles Art déco en surgissent autour d'une tour à coupole, dans une brume dorée, sous des rayons et des projecteurs ; dans le ciel,
             « Le film original a disparu. La Cinémathèque a commandé une reconstitution en 1970. » Maria sort du bas
-            de l'écran au premier plan, au centre ; des anneaux de lumière la parcourent et elle devient le robot, tandis que le titre « Metropolis » apparaît en haut.</desc>
-        </svg>
+            de l'écran au premier plan, au centre ; des anneaux de lumière la parcourent et elle devient le robot, tandis que le titre « Metropolis » apparaît en haut.</p>
 
         <!-- Partie 1 (salle des machines) : rendu canvas, js/machine/*. -->
         <!-- Fin : Maria sort du bas de l'écran, puis devient le robot (anneaux de lumière) -->
         <img class="maria" id="maria" src="assets/maria.webp" width="767" height="2200" alt="" aria-hidden="true">
         <img class="robot" id="robot" src="assets/robot.webp" width="767" height="2200" alt="" aria-hidden="true">
         <div class="rings" id="rings" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <!-- Ouverture : le titre de l'affiche, puis « 1927 » et « Fritz Lang », sur le noir -->
+        <div class="intro" id="intro">
+          <img class="intro-title" src="assets/titre-metropolis.webp" width="1600" height="731" alt="">
+          <canvas class="intro-credits" aria-hidden="true"></canvas>
+          <p class="visually-hidden">Metropolis, 1927, de Fritz Lang.</p>
+        </div>
         <!-- Textes lettrés (d'après le titre de l'affiche), écrits à la plume -->
         <div class="title-crowd" id="title-crowd"><canvas aria-hidden="true"></canvas>
           <p class="visually-hidden">1 000 figurants filmés six fois pour créer 6 000 silhouettes.</p></div>

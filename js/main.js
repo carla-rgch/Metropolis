@@ -8,15 +8,14 @@
 //     du bas de l'écran, le titre et les boutons.
 //     Pendant la remontée au-dessus de la tête, la dalle de la ville (SVG) descend déjà dans le
 //     cadre, calée à l'écran sur la caméra du canvas : un seul plan, sans fondu.
-import { el, clamp, lerp, smooth, seg, monotone } from './svg.js';
-import { buildDefs } from './layers/defs.js';
-import { buildCity, SLAB_Y, CITY_FINAL } from './layers/city.js';
+import { clamp, lerp, smooth, seg, monotone } from './svg.js';
+import { buildCity, cityImages, SLAB_Y, CITY_FINAL } from './layers/city.js';
 import { initBooking } from './booking.js';
 import { createMachine, warp, unwarp, PART1_VH } from './machine/scene.js';
 import { createTitles } from './titles.js';
 import { createMusic } from './music.js';
 
-const svg = document.getElementById('world');
+const worldCanvas = document.getElementById('world');
 const stage = document.getElementById('stage');
 const story = document.getElementById('story');
 const finale = document.getElementById('finale');
@@ -55,25 +54,22 @@ const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const G = Object.fromEntries(Object.entries(GREY).map(([k, v]) => [k, hex(v)]));
 const O = Object.fromEntries(Object.entries(OCHRE).map(([k, v]) => [k, hex(v)]));
 let lastTint = -1;
+const PAL = {};   // couleurs courantes (rgb), pour le ciel de la ville
 function applyPalette(T) {
   T = Math.round(T * 200) / 200;
   if (T === lastTint) return;
   lastTint = T;
   for (const k in G) {
     const a = G[k], b = O[k];
-    root.style.setProperty(`--${k}`, `rgb(${Math.round(lerp(a[0], b[0], T))},${Math.round(lerp(a[1], b[1], T))},${Math.round(lerp(a[2], b[2], T))})`);
+    PAL[k] = [0, 1, 2].map((i) => Math.round(lerp(a[i], b[i], T)));
+    root.style.setProperty(`--${k}`, `rgb(${PAL[k].join(',')})`);
   }
 }
 
 // ---------------------------------------------------------------------------
 // Construction de la scène SVG (ville, robot, affiche)
 // ---------------------------------------------------------------------------
-const defs = buildDefs(svg);
-const cam = el('g', { id: 'camera' }, svg);
-const scenery = el('g', { id: 'scenery' }, cam);   // ciel + ville
-// le ciel s'arrête à la dalle : en dessous, on voit encore la tête (canvas) pendant le raccord
-el('rect', { x: -9000, y: -6000, width: 20000, height: 6000 + SLAB_Y + 10, fill: 'url(#skyGrad)' }, scenery);
-const city = buildCity(scenery, defs);   // ville + fondations
+const city = buildCity(worldCanvas);   // ciel, ville, fondations (canvas)
 // bruitage : un coup sourd quand un immeuble sort de terre (plus fort au premier plan)
 const RISE = { nearest: 1, near: 0.85, mid: 0.55, back: 0.8, far: 0.35 };
 city.onRise = (layer, x) => music.thud(RISE[layer] ?? 0.5, Math.max(-0.8, Math.min(0.8, (x - 1000) / 3000)));
@@ -91,8 +87,8 @@ const ringEls = [...document.querySelectorAll('#rings i')];
 // et elle devient le robot (fondu enchaîné, les deux images se superposent exactement), pendant
 // que le titre arrive.
 function finaleFigure(q) {
-  const rise = seg(q, 0.79, 0.835);
-  const m = seg(q, 0.88, 0.925);                    // transformation (après la pause sur Maria)
+  const rise = seg(q, 0.78, 0.87);                  // sortie lente, majestueuse
+  const m = seg(q, 0.89, 0.94);                    // transformation (après la pause sur Maria)
   stage.style.setProperty('--rise', (1 - rise).toFixed(4));
   const r = robotEl.getBoundingClientRect();
   // fondu enchaîné : le robot monte d'abord par-dessus Maria, puis Maria s'efface peu à peu
@@ -107,7 +103,7 @@ function finaleFigure(q) {
   const top = r.top + r.height * 0.02, bottom = r.top + r.height * 0.44;
   ringEls.forEach((el, i) => {
     if (env <= 0.002) { el.style.opacity = '0'; return; }
-    const ph = (m * 2.2 + i / ringEls.length) % 1;
+    const ph = (m * 1.1 + i / ringEls.length) % 1;   // lents : un seul aller-retour
     const tri = ph < 0.5 ? ph * 2 : 2 - ph * 2;    // aller-retour
     const y = lerp(bottom, top, smooth(tri));
     // plus larges que le corps, de tailles différentes
@@ -120,7 +116,7 @@ function finaleFigure(q) {
 
 // Partie 1 (canvas) et texture de film
 let machine = null;
-createMachine(machineCanvas).then((m) => {
+const machineReady = createMachine(machineCanvas).then((m) => {
   machine = m;
   machine.resize(stage.clientWidth, stage.clientHeight, quality);
   render(true);
@@ -139,6 +135,50 @@ document.addEventListener('visibilitychange', () => { if (!reduceMQ.matches) (do
 const titles = createTitles();
 
 // ---------------------------------------------------------------------------
+// Chargement : tout est téléchargé et décodé avant de commencer (sinon des images arrivent en
+// retard pendant le récit). Puis l'ouverture : le titre, 1927, Fritz Lang.
+// ---------------------------------------------------------------------------
+const loaderEl = document.getElementById('loader'), loaderFill = document.getElementById('loader-fill');
+let loadedAt = null;
+async function preload() {
+  const urls = [...cityImages(), 'assets/maria.webp', 'assets/robot.webp', 'assets/titre-metropolis.webp', 'assets/grain.png'];
+  const total = urls.length + 2;
+  let done = 0;
+  const tick = () => loaderFill.style.setProperty('--p', (++done / total).toFixed(3));
+  const img = (u) => new Promise((res) => {
+    const i = new Image();
+    i.onload = () => (i.decode ? i.decode() : Promise.resolve()).catch(() => {}).then(res);
+    i.onerror = res;
+    i.src = u;
+  }).then(tick);
+  const video = new Promise((res) => {
+    if (filmVideo.readyState >= 3) return res();
+    filmVideo.addEventListener('canplaythrough', res, { once: true });
+    filmVideo.addEventListener('error', res, { once: true });
+    setTimeout(res, 15000);
+  }).then(tick);
+  await Promise.all([...urls.map(img), video, machineReady.then(tick, tick), document.fonts ? document.fonts.ready : null]);
+}
+let loadDone = false;
+function loaded() {
+  if (loadDone) return;
+  loadDone = true;
+  loaderFill.style.setProperty('--p', '1');
+  loaderEl.querySelector('.loader-label').textContent = 'Système opérationnel';
+  machine?.warm();
+  city.warm();
+  // on laisse lire « Système opérationnel », puis le noir s'ouvre sur le titre
+  setTimeout(() => {
+    loadedAt = performance.now() / 1000;
+    loaderEl.classList.add('is-done');
+    root.classList.remove('is-loading');
+    render(true);
+  }, reduceMQ.matches ? 300 : 1200);
+}
+preload().then(loaded, loaded);
+setTimeout(loaded, 30000);   // jamais bloqué sur l'écran de chargement
+
+// ---------------------------------------------------------------------------
 // Caméra SVG : images clés (q, centre monde, boîte à cadrer, ancrage vertical)
 // ---------------------------------------------------------------------------
 let vw = 0, vh = 0, keys = [];
@@ -150,7 +190,7 @@ function frameKey(p, cx, cy, w, h, ay = 0.5) {
 
 function computeKeys() {
   vw = stage.clientWidth; vh = stage.clientHeight;
-  svg.setAttribute('viewBox', `0 0 ${vw} ${vh}`);
+  city.resize(vw, vh);
   machine?.resize(vw, vh, quality);
   titles.resize();
   const mobile = vw < 641;
@@ -208,11 +248,8 @@ let quality = 1, slowFrames = 0;
 function adapt(ms) {
   // (sans descendre trop bas : une image floue/pixellisée donne l'impression d'un chargement)
   slowFrames = ms > 24 ? slowFrames + 1 : Math.max(0, slowFrames - 1);
-  if (slowFrames > 30 && quality > 0.8) {
-    quality = Math.max(0.8, quality * 0.9);
-    slowFrames = 0;
-    machine.resize(vw, vh, quality);
-  }
+  // (plus de changement de définition en cours de route : le redimensionnement des calques
+  //  provoquait un à-coup et une image plus floue au milieu du récit)
 }
 
 function render(force = false) {
@@ -226,7 +263,7 @@ function render(force = false) {
   const showMachine = p < PART1 && machine;
   machineCanvas.style.visibility = showMachine ? '' : 'hidden';
   machineCanvas.style.opacity = (1 - seg(p, PART1 - 0.006, PART1)).toFixed(3);
-  let c;
+  let c, worldOn = true;
   if (showMachine) {
     const t0 = performance.now();
     const u = vOf(p);
@@ -235,18 +272,18 @@ function render(force = false) {
     // la dalle de la ville descend dans le cadre pendant la remontée : SVG calé sur le canvas
     const k = slabKey(u, reduced ? 2 : now);
     const slabY = vh / 2 + (SLAB_Y - k.cy) * Math.exp(k.lz);
-    svg.style.visibility = slabY > -40 ? '' : 'hidden';
+    worldOn = slabY > -40;
     c = { z: Math.exp(k.lz), cx: k.cx, cy: k.cy };
   } else {
-    svg.style.visibility = '';
+    worldOn = true;
     keys[0] = slabKey(1, reduced ? 2 : now);
     c = cameraAt(q);
   }
 
   // --- partie 2 : SVG ---
-  cam.setAttribute('transform', `matrix(${c.z.toFixed(5)} 0 0 ${c.z.toFixed(5)} ${(vw / 2 - c.cx * c.z).toFixed(2)} ${(vh / 2 - c.cy * c.z).toFixed(2)})`);
   applyPalette(seg(q, 0.45, 0.56)); // les ocres de l'affiche arrivent avec la ville
-  city.update(q, now, c);
+  worldCanvas.style.visibility = worldOn ? '' : 'hidden';
+  city.update(q, now, c, [PAL.sky0, PAL.sky1, PAL.sky2, PAL.sky3, PAL.t4], worldOn);
   // Fin : Maria sort du bas de l'écran puis devient le robot
   finaleFigure(q);
   // musique : les machines, puis la ville
@@ -264,14 +301,16 @@ function render(force = false) {
   const crowd = p < PART1 ? seg(vOf(p), 0.924, 0.932) * (1 - seg(vOf(p), 0.982, 0.992)) : 0;
   const recon = seg(q, 0.648, 0.656) * (1 - seg(q, 0.736, 0.746));
   titles.update(crowd, recon, now, reduced);
+  // ouverture : le titre du film sur le noir ; il s'efface quand on commence à faire défiler
+  titles.intro(loadedAt === null ? null : now - loadedAt, p < PART1 ? seg(vOf(p), 0.004, 0.02) : 1, now, reduced);
   // le titre de l'affiche apparaît en haut, en grand
-  const title = seg(q, 0.895, 0.925);
+  const title = seg(q, 0.905, 0.94);
   titleEl.style.opacity = title.toFixed(3);
   titleEl.style.setProperty('--in', title.toFixed(3));
 
   // Boutons incrustés en bas, au centre
-  finale.classList.toggle('show-caption', q >= 0.93);
-  finale.classList.toggle('show-cta', q >= 0.935);
+  finale.classList.toggle('show-caption', q >= 0.945);
+  finale.classList.toggle('show-cta', q >= 0.95);
   hint.classList.toggle('is-hidden', p > 0.008);
 
   let step = 0;
@@ -371,7 +410,7 @@ function goToEnd(focusEl) {
   tryFocus();
 }
 document.querySelector('.skip-link').addEventListener('click', (e) => { e.preventDefault(); goToEnd(document.getElementById('open-booking')); });
-finale.addEventListener('focusin', () => { if (toQ(progress) < 0.94) goToEnd(); });
+finale.addEventListener('focusin', () => { if (toQ(progress) < 0.955) goToEnd(); });
 
 // Hooks de vérification (captures automatiques) : aucun effet en usage normal.
 window.__metropolis = { setProgress(p) { smoothP = progress = p; render(true); }, toQ };
